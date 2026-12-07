@@ -32,22 +32,27 @@ Each task lives in its own folder, `specs/NNN-<name>/` (three-digit ID in order,
 kebab-case name, e.g. `specs/001-db-model/`). SPEC.md frontmatter carries the same `id`
 and `name`. Work happens in this order:
 
-1. **Spec (user).** The user writes `specs/NNN-<name>/SPEC.md`: goal, requirements, out of
-   scope, acceptance criteria, open questions. It is the user's document: Claude never
-   edits it.
-2. **Discussion (together).** Claude reads the spec and the relevant code, then raises
-   questions, gaps, risks and anything that looks wrong, with a recommendation for each.
-   The user decides. If a point changes what's wanted, the user updates SPEC.md and says
-   so. Re-read SPEC.md before planning; don't rely on the version first read.
-3. **Plan (Claude).** Once the open points are settled, Claude writes
-   `specs/NNN-<name>/PLAN.md`: the decisions made in discussion (each with its reason), the
-   steps in order as a checklist, the files each step touches, and how each acceptance
-   criterion will be verified. Don't write PLAN.md before the discussion, and don't
-   start implementing until the user has seen it.
+1. **Draft (Claude).** The user describes the task in chat, as loosely or fully as they
+   like. Claude creates the folder with `/new-spec`, reads the relevant code, and drafts
+   `specs/NNN-<name>/SPEC.md` from that description: goal, requirements, out of scope,
+   acceptance criteria, open questions. Write down what the user asked for; where they
+   left a gap, don't fill it silently: put it under open questions with a
+   recommendation. In chat, say what the draft assumed beyond the user's words.
+2. **Refine (together).** Claude raises questions, gaps, risks and anything that looks
+   wrong, with a recommendation for each; the user decides, in chat or by editing
+   SPEC.md directly. Claude folds each decision into SPEC.md (re-read it first: the user
+   may have edited it), so the spec states what's wanted, not the history of the
+   discussion. Repeat until the user approves the spec; open questions is empty by then.
+   After approval, SPEC.md changes only with the user's agreement.
+3. **Plan (Claude).** Once the spec is approved, Claude writes
+   `specs/NNN-<name>/PLAN.md`: the decisions on _how_ (each with its reason; decisions
+   on _what_ live in SPEC.md), the steps in order as a checklist, the files each step
+   touches, and how each acceptance criterion will be verified. Don't write PLAN.md
+   before approval, and don't start implementing until the user has seen it.
 4. **Build (Claude).** Work from PLAN.md step by step, ticking steps off as they land.
    If reality forces a change, stop and raise it, then record the change and its reason
    in PLAN.md (a "Changes" section) rather than silently diverging. If the change alters
-   what's wanted, the user updates SPEC.md.
+   what's wanted, update SPEC.md to match once the user agrees.
 5. **Done.** Every acceptance criterion in SPEC.md has been checked, and PLAN.md says how.
 
 One task at a time: don't start the next spec's work, or build ahead of the current

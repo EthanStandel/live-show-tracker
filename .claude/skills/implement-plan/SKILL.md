@@ -5,8 +5,8 @@ argument-hint: "[PLAN.md path, or spec id or name]"
 ---
 
 This is the Build and Done stages of the spec process in CLAUDE.md. Its rules apply
-throughout: SPEC.md is the user's and never edited, git is the user's (no staging or
-committing), and one spec at a time.
+throughout: SPEC.md is approved and changes only with the user's agreement, git is the
+user's (no staging or committing), and one spec at a time.
 
 ## 1. Find the plan
 
@@ -47,7 +47,7 @@ Keep the app's task list in step with PLAN.md's steps, so the user can follow al
 **When reality disagrees with the plan**, stop and raise it with the user: what you
 found, what you suggest and why. Once they decide, record it in PLAN.md under
 `## Changes` (numbered, with the reason) and carry on. If the change alters what's
-wanted, the user updates SPEC.md; re-read it afterwards.
+wanted, update SPEC.md to match what the user agreed (re-read it first).
 
 ## 4. Verify
 

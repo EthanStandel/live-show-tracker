@@ -6,9 +6,9 @@ name: {{NAME}}
 # {{ID}}: {{TITLE}}
 
 <!--
-Written and owned by you. Claude reads it, raises questions or problems in chat, and
-does not edit this file. When a decision changes what's wanted, update the spec here.
-Fill in what you know; leave a section empty or delete it if it doesn't apply.
+Drafted by Claude from your description, then refined together until you approve it.
+Edit it directly whenever you like; Claude re-reads it before each change. Once you
+approve it, it changes only with your agreement.
 -->
 
 ## Goal

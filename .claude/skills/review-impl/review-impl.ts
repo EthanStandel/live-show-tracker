@@ -289,7 +289,8 @@ interface Entry {
   renamedTo?: string;
 }
 const entries = new Map<string, Entry>();
-// SPEC.md is the user's document, so the changelog never lists it; show it first.
+// SPEC.md is what the user approved, not build output, so the changelog never lists
+// it; show it first.
 const specFile = `${specDir}/SPEC.md`;
 const specKind = kinds.get(specFile);
 if (specKind)
@@ -302,7 +303,7 @@ if (specKind)
           ? "removed"
           : "changed",
     summary:
-      "The spec this build implements. It's your document, so the changelog doesn't describe it.",
+      "The spec this build implements. You approved it before the plan, so the changelog doesn't describe it.",
   });
 for (const g of changelog.groups)
   for (const f of g.files) {
