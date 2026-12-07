@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Implementation review</title>
+<meta name="claude:search" content="A code review page for one spec's changes: every changed file's syntax-highlighted diff with its changelog note shown above it. Search the files by name, jump to a file from the side list, and tick files off as approved to build a git add command for them. Works like a pull request's Files changed tab with per-file descriptions.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a reviewer's desk copy, dense and exact
+   IDEA a planning office's change schedule: ruled index of drawings on the left, each sheet with its note above
+   PICTURE the file index itself, every file a ruled row with its additions and deletions drawn to scale
+   COLOUR stone ground, black ink, white sheets, brick for the search highlight and deletions, deep green for additions
+   TYPE Schibsted Grotesk for everything, JetBrains Mono for code
+   LAYOUT laptop: title band with search across the top, sticky index left, sheets right; phone: title, search, index (folded), sheets */
+:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--ink:light-dark(#111,#ece8e2);--mute:light-dark(#5c5852,#a29c93);--sheet:light-dark(#fff,#211e1b);--rule:light-dark(#cfcac2,#3a3530);--brick:light-dark(#c8371e,#ff6b4f);--addbg:light-dark(#e3f2e3,#16301c);--addink:light-dark(#1d6b2c,#7fd38e);--delbg:light-dark(#fbe4df,#3a1a14);--hunk:light-dark(#f1efeb,#2a2622);--mark:light-dark(#ffe1d9,#5a2318)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+code,pre,.code{font-family:"JetBrains Mono",ui-monospace,Menlo,monospace}
+.band{padding:clamp(20px,3vw,36px) max(4vw,16px)}
+header.band{border-bottom:2px solid var(--ink);display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px 32px;align-items:end}
+h1{font-size:clamp(30px,4vw,44px);line-height:1.05;letter-spacing:-.02em;margin:0;text-wrap:balance}
+.sub{color:var(--mute);margin:6px 0 0;font-size:15px;max-width:80ch}
+.tally{display:flex;gap:24px;flex-wrap:wrap}
+.tally div{white-space:nowrap}
+.tally b{display:block;font-size:28px;line-height:1.1;font-variant-numeric:tabular-nums}
+.tally span{color:var(--mute);font-size:14px}
+.plus{color:var(--addink)}.minus{color:var(--brick)}
+.tools{grid-column:1/-1;display:flex;gap:12px 20px;flex-wrap:wrap;align-items:center}
+.search{position:relative;flex:1 1 320px;max-width:560px}
+#q{width:100%;font:16px "Schibsted Grotesk",system-ui,sans-serif;padding:11px 44px 11px 14px;border:2px solid var(--ink);border-radius:0;background:var(--sheet);color:var(--ink);min-height:46px}
+#q::-webkit-search-cancel-button{display:none}
+#q:focus-visible{outline:3px solid var(--brick);outline-offset:1px}
+#clear{position:absolute;right:4px;top:4px;width:38px;height:38px;border:0;background:none;color:var(--mute);font-size:22px;cursor:pointer;display:none}
+#clear.on{display:block}
+#clear:focus-visible,.tools button:focus-visible,.toggle input:focus-visible+span{outline:3px solid var(--brick)}
+.tools button,.fold{font:500 15px "Schibsted Grotesk",system-ui,sans-serif;min-height:44px;padding:0 14px;border:1px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer}
+.tools button:hover,.fold:hover{background:var(--sheet)}
+.toggle{display:flex;gap:8px;align-items:center;min-height:44px;cursor:pointer;font-size:15px}
+.toggle input{width:18px;height:18px;accent-color:var(--brick);margin:0}
+#count{color:var(--mute);font-size:15px;white-space:nowrap}
+.wrap{display:grid;grid-template-columns:minmax(240px,320px) minmax(0,1fr);gap:28px;padding:24px max(4vw,16px) 64px;max-width:1600px}
+nav.index{position:sticky;top:16px;align-self:start;max-height:calc(100vh - 32px);overflow:auto;border-top:1px solid var(--ink)}
+nav.index h2{font-size:13px;font-weight:700;margin:16px 0 4px;color:var(--mute)}
+nav.index a{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:7px 2px;border-bottom:1px solid var(--rule);color:var(--ink);text-decoration:none;font-size:14px;line-height:1.3}
+nav.index a:hover .nm{text-decoration:underline}
+nav.index a:focus-visible{outline:2px solid var(--brick)}
+.nm{overflow-wrap:anywhere}.nm i{font-style:normal;color:var(--mute)}
+.ct{font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--mute)}
+.bar{grid-column:1/-1;display:flex;height:4px;gap:1px}
+.bar .a{background:var(--addink)}.bar .d{background:var(--brick)}
+mark{background:var(--mark);color:inherit;padding:0}
+.hidden{display:none!important}
+main{display:grid;gap:22px;align-content:start}
+.sheet{background:var(--sheet);border:1px solid var(--rule)}
+.sheet>summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px;align-items:baseline;padding:14px 16px;border-bottom:1px solid var(--rule)}
+.sheet>summary::-webkit-details-marker{display:none}
+.sheet>summary::before{content:"▾";color:var(--mute);font-size:14px;transition:transform .15s}
+.sheet:not([open])>summary::before{transform:rotate(-90deg)}
+.sheet:not([open])>summary{border-bottom:0}
+.sheet>summary:focus-visible{outline:3px solid var(--brick);outline-offset:-3px}
+.path{font:600 15px/1.35 "JetBrains Mono",ui-monospace,monospace;overflow-wrap:anywhere}
+.tags{display:flex;gap:6px;flex-wrap:wrap;justify-content:end}
+.tag{font-size:13px;padding:1px 8px;border:1px solid var(--rule);white-space:nowrap}
+.tag.staged{border-color:var(--addink);color:var(--addink)}
+.tag.kind-added{background:var(--addbg)}.tag.kind-deleted{background:var(--delbg)}
+.note{padding:12px 16px 14px 42px;border-bottom:1px solid var(--rule);font-size:16px;max-width:78ch}
+.note p{margin:0 0 6px}.note ul{margin:4px 0 0;padding-left:20px}.note li{margin:3px 0}
+.note code{font-size:.88em;background:var(--hunk);padding:0 3px;overflow-wrap:anywhere}
+.note .meta{color:var(--mute);font-size:14px;margin:0 0 6px}
+.note.none{color:var(--mute);font-style:italic}
+.diff{overflow-x:auto}
+table.d{border-collapse:collapse;width:100%;font:13px/1.5 "JetBrains Mono",ui-monospace,monospace}
+table.d td{padding:0 8px;vertical-align:top;white-space:pre}
+table.d td.ln{width:1%;text-align:right;color:var(--mute);user-select:none;padding:0 6px;font-variant-numeric:tabular-nums}
+table.d tr.a{background:var(--addbg)}table.d tr.d{background:var(--delbg)}
+table.d tr.a td.c::before{content:"+";color:var(--addink);margin-right:6px}
+table.d tr.d td.c::before{content:"−";color:var(--brick);margin-right:6px}
+table.d tr.x td.c::before{content:" ";margin-right:6px}
+table.d tr.h td{background:var(--hunk);color:var(--mute);padding:4px 8px}
+table.d tr.nl td{color:var(--mute);font-style:italic}
+.hljs-comment,.hljs-quote{color:var(--mute);font-style:italic}
+.hljs-keyword,.hljs-selector-tag,.hljs-doctag{color:light-dark(#9b1f7f,#f08ad8)}
+.hljs-string,.hljs-regexp,.hljs-template-string,.hljs-code{color:light-dark(#08687a,#6fd0dc)}
+.hljs-number,.hljs-literal,.hljs-symbol{color:light-dark(#a65300,#ffb066)}
+.hljs-title,.hljs-title.function_,.hljs-section{color:light-dark(#1d4fbf,#8fb2ff)}
+.hljs-section,.hljs-strong{font-weight:600}
+.hljs-emphasis{font-style:italic}
+.hljs-type,.hljs-built_in,.hljs-title.class_{color:light-dark(#7a5200,#e8c77d)}
+.hljs-attr,.hljs-property,.hljs-variable.language_{color:light-dark(#3b4fa0,#b4c3ff)}
+.hljs-meta,.hljs-bullet,.hljs-link{color:light-dark(#6b4a2a,#d2b48c)}
+.ok{display:inline-flex;align-items:center;gap:7px;font-size:14px;font-weight:500;min-height:32px;padding:0 10px;border:1px solid var(--ink);cursor:pointer;white-space:nowrap;background:var(--sheet)}
+.ok input{width:18px;height:18px;margin:0;accent-color:var(--addink)}
+.ok:has(input:checked){background:var(--addbg);border-color:var(--addink);color:var(--addink)}
+.ok:has(input:focus-visible){outline:3px solid var(--brick)}
+.sheet.done{border-color:var(--addink)}
+.sheet.done .path{color:var(--mute)}
+nav.index a.done .nm{text-decoration:line-through;text-decoration-color:var(--addink)}
+nav.index a.done .ct::before{content:"✓ ";color:var(--addink)}
+.ship{position:sticky;bottom:0;z-index:5;background:var(--ink);color:var(--bg);padding:12px max(4vw,16px);display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 16px;align-items:center}
+.ship p{margin:0 0 4px;font-size:15px}
+.ship code{display:block;white-space:pre-wrap;font-size:13px;line-height:1.5;overflow-wrap:anywhere;max-height:22vh;overflow:auto;user-select:all}
+.ship .btns{display:flex;gap:8px;flex-wrap:wrap}
+.ship button{font:500 15px "Schibsted Grotesk",system-ui,sans-serif;min-height:44px;padding:0 14px;border:1px solid var(--bg);background:transparent;color:var(--bg);cursor:pointer}
+.ship button.go{background:var(--bg);color:var(--ink)}
+.ship button:focus-visible{outline:3px solid var(--brick);outline-offset:2px}
+.warn{background:var(--mark);border-bottom:1px solid var(--brick);padding-block:16px}
+.warn h2{font-size:17px;margin:0 0 6px}
+.warn ul{margin:0;padding-left:20px;max-width:100ch}
+.warn li{margin:3px 0;overflow-wrap:anywhere}
+.warn code,.sub code{font-size:.88em}
+.lede{color:var(--ink)}
+.more{padding:14px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;color:var(--mute);font-size:15px}
+.empty{padding:40px 0;color:var(--mute);font-size:17px}
+@media(max-width:900px){.wrap{grid-template-columns:minmax(0,1fr)}nav.index{position:static;max-height:none}nav.index:not(.open) .list{display:none}#ix-toggle{display:inline-flex;align-items:center}}
+@media(min-width:901px){#ix-toggle{display:none}}
+@media(max-width:600px){header.band{grid-template-columns:minmax(0,1fr)}.note{padding-left:16px}.sheet>summary{grid-template-columns:auto minmax(0,1fr)}.tags{grid-column:2;justify-content:start}.ship{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){.sheet>summary::before{transition:none}}
+</style>
+</head>
+<body>
+<header class="band">
+  <div>
+    <h1 id="title">Spec 001 review</h1>
+    <p class="sub" id="sub">Every changed file, with its changelog note above its diff.</p>
+  </div>
+  <div class="tally" id="tally"></div>
+  <div class="tools">
+    <div class="search">
+      <label for="q" class="hidden">Search files by name</label>
+      <input id="q" type="search" placeholder="Search file names (press /)" autocomplete="off" spellcheck="false">
+      <button id="clear" type="button" aria-label="Clear search">×</button>
+    </div>
+    <label class="toggle"><input id="hide-staged" type="checkbox"><span>Hide reviewed files</span></label>
+    <button id="fold-all" type="button">Fold all</button>
+    <button id="open-all" type="button">Open all</button>
+    <span id="count" aria-live="polite"></span>
+  </div>
+</header>
+<section class="band warn hidden" id="warn" aria-label="Changelog problems"></section>
+<div class="wrap">
+  <nav class="index" id="index" aria-label="Changed files">
+    <button id="ix-toggle" class="fold" type="button" aria-expanded="false">Show file list</button>
+    <div class="list" id="list"></div>
+  </nav>
+  <main id="main"></main>
+</div>
+<div class="ship hidden" id="ship" role="region" aria-label="Approved files">
+  <div>
+    <p id="ship-n"></p>
+    <code id="cmd"></code>
+  </div>
+  <div class="btns">
+    <button class="go" id="copy" type="button">Copy command</button>
+    <button id="reset" type="button">Reset checks</button>
+  </div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script type="application/json" id="data">__DATA__</script>
+<script>
+{
+const D = JSON.parse(document.getElementById('data').textContent);
+const BIG = 300;
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const idOf = p => 'f-' + p.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const fmt = n => n.toLocaleString('en');
+const files = D.files.map((f, i) => ({...f, i, id: idOf(f.path)}));
+// Inline Markdown from CHANGELOG.json: `code`, **bold**, *italic*, [text](link) (shown as text).
+const md = s => String(s).split(/(`[^`]+`)/).map((part, k) => k % 2
+  ? '<code>' + esc(part.slice(1, -1)) + '</code>'
+  : esc(part).replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/\*([^*]+)\*/g, '<em>$1</em>').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+).join('');
+const S = D.spec;
+document.getElementById('title').textContent = 'Spec ' + S.id + ': ' + S.title;
+document.title = 'Spec ' + S.id + ' implementation review';
+const built = S.built ? (([y, m, d]) => new Date(y, m - 1, d))(S.built.split('-').map(Number)).toLocaleDateString('en-GB', {day: 'numeric', month: 'long', year: 'numeric'}) : '';
+document.getElementById('sub').innerHTML = (S.summary ? '<span class="lede">' + md(S.summary) + '</span> ' : '') +
+  'Every file changed since ' + esc(D.base) + (built ? ' (built ' + esc(built) + ')' : '') + ', with its changelog entry above its diff. Staged files count as reviewed.';
+if (D.problems.length) {
+  const w = document.getElementById('warn');
+  w.innerHTML = '<h2>' + (D.problems.length === 1 ? 'One thing doesn\'t' : D.problems.length + ' things don\'t') + ' match the changelog</h2><ul>' + D.problems.map(p => '<li>' + md(p) + '</li>').join('') + '</ul>';
+  w.classList.remove('hidden');
+}
+const adds = files.reduce((s, f) => s + f.add, 0), dels = files.reduce((s, f) => s + f.del, 0);
+const reviewable = f => f.stage === 'unstaged' || f.stage === 'partly staged';
+const staged = files.filter(f => !reviewable(f)).length;
+document.getElementById('tally').innerHTML =
+  '<div><b>' + files.length + '</b><span>files</span></div>' +
+  '<div><b class="plus">+' + fmt(adds) + '</b><span>lines added</span></div>' +
+  '<div><b class="minus">−' + fmt(dels) + '</b><span>lines removed</span></div>' +
+  '<div><b id="left">' + (files.length - staged) + '</b><span>still to review</span></div>';
+
+const maxCh = Math.max(...files.map(f => f.add + f.del), 1);
+const highlight = (path, terms) => {
+  if (!terms.length) return esc(path);
+  const low = path.toLowerCase(), hit = new Array(path.length).fill(false);
+  for (const t of terms) { let k = low.indexOf(t); while (k >= 0) { for (let j = k; j < k + t.length; j++) hit[j] = true; k = low.indexOf(t, k + 1); } }
+  let out = '', on = false;
+  for (let j = 0; j < path.length; j++) { if (hit[j] !== on) { out += hit[j] ? '<mark>' : '</mark>'; on = hit[j]; } out += esc(path[j]); }
+  return out + (on ? '</mark>' : '');
+};
+const nameHtml = (f, terms) => {
+  const k = f.path.lastIndexOf('/');
+  const h = highlight(f.path, terms);
+  if (k < 0) return h;
+  // directory in muted ink, file name in full ink; split the marked-up path at the boundary
+  const [dir, base] = splitMarked(h, k + 1);
+  return '<i>' + dir + '</i>' + base;
+};
+function splitMarked(html, at) {
+  // walk visible characters; entities count as one
+  let seen = 0, i = 0, open = false;
+  while (i < html.length && seen < at) {
+    if (html[i] === '<') { const e = html.indexOf('>', i); open = html.slice(i, e + 1) === '<mark>'; i = e + 1; continue; }
+    if (html[i] === '&') { i = html.indexOf(';', i) + 1; seen++; continue; }
+    i++; seen++;
+  }
+  return open ? [html.slice(0, i) + '</mark>', '<mark>' + html.slice(i)] : [html.slice(0, i), html.slice(i)];
+}
+
+// ---- syntax highlighting: highlight each side of a hunk as one text, then split into lines
+const LANG = {ts: 'typescript', js: 'javascript', json: 'json', sql: 'sql', md: 'markdown', yml: 'yaml', yaml: 'yaml', sh: 'bash', css: 'css', html: 'xml'};
+const langOf = p => LANG[p.split('.').pop().toLowerCase()];
+const splitLines = html => {
+  const out = [], stack = [];
+  let cur = '';
+  for (const tok of html.match(/<span[^>]*>|<\/span>|\n|[^<\n]+/g) || []) {
+    if (tok === '\n') { out.push(cur + '</span>'.repeat(stack.length)); cur = stack.join(''); }
+    else if (tok === '</span>') { stack.pop(); cur += tok; }
+    else if (tok.startsWith('<span')) { stack.push(tok); cur += tok; }
+    else cur += tok;
+  }
+  out.push(cur + '</span>'.repeat(stack.length));
+  return out;
+};
+const paint = (text, lang) => {
+  if (!lang || !window.hljs) return null;
+  try { return splitLines(window.hljs.highlight(text, {language: lang, ignoreIllegals: true}).value); } catch (err) { return null; }
+};
+const rowsHtml = f => {
+  const lang = langOf(f.path);
+  return f.hunks.map(h => {
+    const oldSide = h.lines.filter(l => l.t === ' ' || l.t === '-'), newSide = h.lines.filter(l => l.t === ' ' || l.t === '+');
+    const po = paint(oldSide.map(l => l.s).join('\n'), lang), pn = paint(newSide.map(l => l.s).join('\n'), lang);
+    const code = new Map();
+    if (po) oldSide.forEach((l, k) => code.set(l, po[k]));
+    if (pn) newSide.forEach((l, k) => code.set(l, pn[k]));
+    return '<tr class="h"><td class="ln"></td><td class="ln"></td><td>' + esc(h.header) + '</td></tr>' +
+      h.lines.map(l => l.t === '\\'
+        ? '<tr class="nl"><td class="ln"></td><td class="ln"></td><td>' + esc(l.s) + '</td></tr>'
+        : '<tr class="' + (l.t === '+' ? 'a' : l.t === '-' ? 'd' : 'x') + '"><td class="ln">' + (l.o ?? '') + '</td><td class="ln">' + (l.n ?? '') + '</td><td class="c">' + (code.get(l) ?? esc(l.s)) + '</td></tr>'
+      ).join('');
+  }).join('');
+};
+
+// ---- review checks, saved per CHANGELOG.json (D.changelog names the repo and the file).
+// A staged file starts checked and any other unchecked. A tick or untick that differs from
+// that default is saved as path -> {sig, v}; sig covers the diff and changelog entry, so if
+// either changes the saved choice lapses and the file falls back to its default.
+const sigOf = f => { let h = 2166136261; const s = JSON.stringify([f.hunks, f.entry]); for (let k = 0; k < s.length; k++) h = Math.imul(h ^ s.charCodeAt(k), 16777619); return (h >>> 0).toString(36); };
+files.forEach(f => { f.sig = sigOf(f); });
+const OK_KEY = 'review-ok:' + D.changelog;
+const checkable = f => f.stage !== 'committed';
+const byDefault = f => f.stage === 'staged';
+let marks = {};
+try { marks = JSON.parse(localStorage.getItem(OK_KEY) || '{}') || {}; } catch (err) { marks = {}; }
+const isOk = f => {
+  if (!checkable(f)) return false;
+  const m = marks[f.path];
+  return m && typeof m === 'object' && m.sig === f.sig ? m.v === true : byDefault(f);
+};
+const setOk = (f, v) => { if (v === byDefault(f)) delete marks[f.path]; else marks[f.path] = {sig: f.sig, v}; saveMarks(); };
+const saveMarks = () => { try { localStorage.setItem(OK_KEY, JSON.stringify(marks)); } catch (err) {} };
+const shq = p => /^[A-Za-z0-9_./@%+=:,-]+$/.test(p) ? p : "'" + p.replace(/'/g, "'\\''") + "'";
+
+const CHANGE_WORD = {added: 'Added', changed: 'Changed', removed: 'Removed', renamed: 'Renamed'};
+const refsText = p => {
+  if (!p) return '';
+  const out = [];
+  if (p.steps) out.push((p.steps.length > 1 ? 'steps ' : 'step ') + p.steps.join(', '));
+  if (p.decisions) out.push((p.decisions.length > 1 ? 'decisions ' : 'decision ') + p.decisions.join(', '));
+  if (p.changes) out.push('Changes ' + p.changes.map(n => '#' + n).join(', '));
+  return out.join('; ');
+};
+const noteHtml = e => {
+  if (!e) return '<div class="note none">No changelog entry for this file.</div>';
+  const refs = refsText(e.plan);
+  const meta = CHANGE_WORD[e.change] + (e.from ? ' from <code>' + esc(e.from) + '</code>' : '') + (refs ? '. Plan: ' + esc(refs) : '');
+  return '<div class="note"><p class="meta">' + meta + '</p><p>' + md(e.summary) + '</p>' +
+    (e.details ? '<ul>' + e.details.map(d => '<li>' + md(d) + '</li>').join('') + '</ul>' : '') + '</div>';
+};
+const main = document.getElementById('main');
+main.innerHTML = files.map(f => {
+  const n = f.add + f.del;
+  const note = noteHtml(f.entry);
+  const body = f.binary ? '<div class="more">Binary file, not shown.</div>'
+    : !f.hunks.length ? '<div class="more">No line changes.</div>'
+    : n > BIG ? '<div class="diff" data-i="' + f.i + '"></div><div class="more">' + fmt(n) + ' changed lines, folded to keep the page quick. <button class="fold" type="button" data-show="' + f.i + '">Show diff</button></div>'
+    : '<div class="diff"><table class="d">' + rowsHtml(f) + '</table></div>';
+  const approve = !checkable(f) ? ''
+    : '<label class="ok"><input type="checkbox" data-ok="' + f.i + '" id="ok-' + f.id + '"' + (isOk(f) ? ' checked' : '') + '>Approve</label>';
+  return '<details class="sheet' + (isOk(f) ? ' done' : '') + '"' + (isOk(f) ? '' : ' open') + ' id="' + f.id + '"><summary><span class="path">' + esc(f.path) + '</span><span class="tags">' +
+    '<span class="tag kind-' + f.kind + '">' + f.kind + '</span>' +
+    '<span class="tag ' + (reviewable(f) ? '' : 'staged') + '">' + esc(f.stage) + '</span>' +
+    '<span class="tag"><span class="plus">+' + fmt(f.add) + '</span> <span class="minus">−' + fmt(f.del) + '</span></span>' + approve + '</span></summary>' +
+    note + body + '</details>';
+}).join('') + '<p class="empty hidden" id="empty">No file names match that search.</p>';
+
+main.addEventListener('click', e => {
+  if (e.target.closest('.ok')) { e.stopPropagation(); return; }
+  const b = e.target.closest('[data-show]');
+  if (!b) return;
+  const f = files[+b.dataset.show];
+  const box = main.querySelector('.diff[data-i="' + f.i + '"]');
+  box.innerHTML = '<table class="d">' + rowsHtml(f) + '</table>';
+  b.parentElement.remove();
+});
+
+const list = document.getElementById('list');
+const q = document.getElementById('q'), hide = document.getElementById('hide-staged'), clear = document.getElementById('clear');
+const ship = document.getElementById('ship'), cmd = document.getElementById('cmd'), copyBtn = document.getElementById('copy');
+const render = () => {
+  const terms = q.value.toLowerCase().split(/\s+/).filter(Boolean);
+  const vis = f => (!hide.checked || (checkable(f) && !isOk(f))) && terms.every(t => f.path.toLowerCase().includes(t));
+  let shown = 0, html = '', last = null;
+  for (const f of files) {
+    const v = vis(f);
+    const sheet = document.getElementById(f.id);
+    sheet.classList.toggle('hidden', !v);
+    sheet.classList.toggle('done', isOk(f));
+    if (!v) continue;
+    shown++;
+    if (f.group !== last) { html += '<h2>' + esc(f.group) + '</h2>'; last = f.group; }
+    html += '<a href="#' + f.id + '"' + (isOk(f) ? ' class="done"' : '') + '><span class="nm">' + nameHtml(f, terms) + '</span><span class="ct"><span class="plus">+' + f.add + '</span> <span class="minus">−' + f.del + '</span></span>' +
+      '<span class="bar" aria-hidden="true"><span class="a" style="width:' + (f.add / maxCh * 100) + '%"></span><span class="d" style="width:' + (f.del / maxCh * 100) + '%"></span></span></a>';
+  }
+  list.innerHTML = html;
+  document.getElementById('empty').classList.toggle('hidden', shown > 0);
+  document.getElementById('count').textContent = shown === files.length ? files.length + ' files' : shown + ' of ' + files.length + ' files';
+  clear.classList.toggle('on', q.value !== '');
+  // Checked and not yet fully staged: stage it. Staged but unchecked: unstage it.
+  // A partly staged file left unchecked keeps its staged part.
+  const toAdd = files.filter(f => isOk(f) && !byDefault(f));
+  const toUnstage = files.filter(f => byDefault(f) && !isOk(f));
+  document.getElementById('left').textContent = files.filter(f => checkable(f) && !isOk(f)).length;
+  ship.classList.toggle('hidden', !toAdd.length && !toUnstage.length);
+  const count = (n, what) => n + (n === 1 ? ' file' : ' files') + ' to ' + what;
+  document.getElementById('ship-n').textContent = [toAdd.length ? count(toAdd.length, 'stage') : '', toUnstage.length ? count(toUnstage.length, 'unstage') : ''].filter(Boolean).join(', ') + '. Run from the repo root:';
+  cmd.textContent = [
+    toAdd.length ? 'git add -- ' + toAdd.map(f => shq(f.path)).join(' ') : '',
+    toUnstage.length ? 'git restore --staged -- ' + toUnstage.map(f => shq(f.path)).join(' ') : '',
+  ].filter(Boolean).join('\n');
+  copyBtn.textContent = 'Copy command';
+  try { localStorage.setItem('review-q', q.value); localStorage.setItem('review-hide', hide.checked ? '1' : ''); } catch (err) {}
+};
+try { q.value = localStorage.getItem('review-q') || ''; hide.checked = !!localStorage.getItem('review-hide'); } catch (err) {}
+main.addEventListener('change', e => {
+  const box = e.target.closest('[data-ok]');
+  if (!box) return;
+  const f = files[+box.dataset.ok];
+  setOk(f, box.checked);
+  if (box.checked) document.getElementById(f.id).open = false;
+  render();
+});
+copyBtn.addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(cmd.textContent); copyBtn.textContent = 'Copied'; }
+  catch (err) { const r = document.createRange(); r.selectNodeContents(cmd); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); copyBtn.textContent = 'Selected: press ⌘C'; }
+});
+document.getElementById('reset').addEventListener('click', () => {
+  marks = {}; saveMarks();
+  main.querySelectorAll('[data-ok]').forEach(b => { b.checked = isOk(files[+b.dataset.ok]); });
+  render();
+});
+q.addEventListener('input', render);
+hide.addEventListener('change', render);
+clear.addEventListener('click', () => { q.value = ''; render(); q.focus(); });
+q.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { q.value = ''; render(); }
+  if (e.key === 'Enter') { const a = list.querySelector('a'); if (a) { location.hash = a.getAttribute('href').slice(1); const s = document.getElementById(location.hash.slice(1)); s.open = true; s.scrollIntoView(); } }
+});
+document.addEventListener('keydown', e => {
+  if (e.key === '/' && document.activeElement !== q && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) { e.preventDefault(); q.focus(); q.select(); }
+});
+list.addEventListener('click', e => {
+  const a = e.target.closest('a');
+  if (a) { const s = document.getElementById(a.getAttribute('href').slice(1)); if (s) s.open = true; }
+});
+document.getElementById('fold-all').addEventListener('click', () => main.querySelectorAll('details.sheet').forEach(d => d.open = false));
+document.getElementById('open-all').addEventListener('click', () => main.querySelectorAll('details.sheet').forEach(d => d.open = true));
+const ix = document.getElementById('index'), ixt = document.getElementById('ix-toggle');
+ixt.addEventListener('click', () => { const o = ix.classList.toggle('open'); ixt.setAttribute('aria-expanded', o); ixt.textContent = o ? 'Hide file list' : 'Show file list'; });
+render();
+const jump = () => {
+  const s = location.hash && document.getElementById(location.hash.slice(1));
+  if (!s || !s.classList.contains('sheet')) return;
+  if (s.classList.contains('hidden')) { q.value = ''; hide.checked = false; render(); }
+  s.open = true; s.scrollIntoView();
+};
+window.addEventListener('hashchange', jump);
+jump();
+}
+</script>
+</body>
+</html>

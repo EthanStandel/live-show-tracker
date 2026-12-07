@@ -8,6 +8,13 @@
       "when": 1796416504054,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796615042902,
+      "tag": "0001_db_model",
+      "breakpoints": true
     }
   ]
 }

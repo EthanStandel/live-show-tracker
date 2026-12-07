@@ -1,0 +1,237 @@
+{
+  "$schema": "../../.claude/skills/review-impl/changelog.schema.json",
+  "id": "001",
+  "name": "db-model",
+  "title": "DB model",
+  "built": "2026-12-06",
+  "summary": "Adds the show-tracking data model: seven tables with their constraints, indexes and relations, exported model types, the `createDatabaseConnection` API, and tests for structure, constraints and relations.",
+  "groups": [
+    {
+      "title": "Database package: source",
+      "files": [
+        {
+          "path": "packages/db/src/schema.ts",
+          "change": "changed",
+          "plan": { "steps": [1] },
+          "summary": "Now only re-exports the schema, which is split into one file per table in `src/schema/`, and keeps the overview comment (shared catalog, structure-only constraints, delete rules). It sits beside the folder rather than being `schema/index.ts`, because relative imports name the real file: every import stays `./schema.ts`, and drizzle-kit, the client and the entry point load it unchanged.",
+          "details": [
+            "Every table has an `id` identity key (Decision 1), via `id()` in `schema/columns.ts`.",
+            "The split changes no SQL: `db:generate` reports no schema changes against `0001`."
+          ]
+        },
+        {
+          "path": "packages/db/src/schema/columns.ts",
+          "change": "added",
+          "plan": { "steps": [1], "decisions": [1, 5] },
+          "summary": "Column helpers shared by the table files: `id()` (integer identity key) and `instant()` (`timestamp with time zone`, read as `Date`). Not re-exported, so they stay out of the package's API."
+        },
+        {
+          "path": "packages/db/src/schema/users.ts",
+          "change": "added",
+          "plan": { "steps": [1] },
+          "summary": "`users`, with the new `username` (required, not unique) and `home` (optional) columns."
+        },
+        {
+          "path": "packages/db/src/schema/venues.ts",
+          "change": "added",
+          "plan": { "steps": [1] },
+          "summary": "`venues`: name and a free-text address."
+        },
+        {
+          "path": "packages/db/src/schema/genres.ts",
+          "change": "added",
+          "plan": { "steps": [1], "decisions": [4] },
+          "summary": "`genres`, with names unique and lowercase (`check name = lower(name)`)."
+        },
+        {
+          "path": "packages/db/src/schema/artists.ts",
+          "change": "added",
+          "plan": { "steps": [1] },
+          "summary": "`artists`; names are deliberately not unique."
+        },
+        {
+          "path": "packages/db/src/schema/artist-genres.ts",
+          "change": "added",
+          "plan": { "steps": [1], "decisions": [2, 7, 8] },
+          "summary": "Join table `artist_genres`, unique on its pair: deleting an artist cascades to its rows, deleting a referenced genre is refused (`restrict`); indexed on `genre_id` for reverse lookups."
+        },
+        {
+          "path": "packages/db/src/schema/shows.ts",
+          "change": "added",
+          "plan": { "steps": [1], "decisions": [5, 7, 8] },
+          "summary": "`shows`: venue (`restrict` on delete), optional `door_time` and required `show_time`; indexed on `venue_id` and `show_time` for reverse lookups and upcoming/past lists."
+        },
+        {
+          "path": "packages/db/src/schema/acts.ts",
+          "change": "added",
+          "plan": { "steps": [1], "decisions": [2, 3, 7, 8] },
+          "summary": "The `act_role` enum (`headliner | opener`) and the join table `acts`, unique on show and artist, so an artist is on a show's bill once, in one role. Deleting a show cascades; deleting a referenced artist is refused; indexed on `artist_id`."
+        },
+        {
+          "path": "packages/db/src/schema/show-audience.ts",
+          "change": "added",
+          "plan": { "steps": [1], "decisions": [2, 7, 8] },
+          "summary": "Join table `show_audience`, unique on user and show; deleting either side cascades. Indexed on `show_id`."
+        },
+        {
+          "path": "packages/db/src/schema/relations.ts",
+          "change": "added",
+          "plan": { "steps": [1], "decisions": [9] },
+          "summary": "`relations()` for every foreign key, so `client.query` can nest rows and Drizzle Studio shows the links. Kept apart from the tables because each relation points both ways and would make the table files import each other; this way, table files only import the tables they reference."
+        },
+        {
+          "path": "packages/db/src/models.ts",
+          "change": "added",
+          "plan": { "steps": [2], "decisions": [11] },
+          "summary": "Row (`X`) and insert (`NewX`) types for every table, inferred from the schema, plus `ActRole`. Types only, so it compiles to `dist/models.d.ts`, the standalone `.d.ts` the spec asks for."
+        },
+        {
+          "path": "packages/db/src/types.ts",
+          "change": "removed",
+          "plan": { "steps": [2] },
+          "summary": "Replaced by `models.ts`."
+        },
+        {
+          "path": "packages/db/src/client.ts",
+          "change": "changed",
+          "plan": { "steps": [3], "decisions": [10] },
+          "summary": "`createDb(env)` becomes `createDatabaseConnection(url, options?)`, returning `{ client, close, migrate }`, with `DatabaseOptions` for `username`/`password`: the interface the spec defines. URLs still go through `resolveDatabaseUrl`, so `file://`, `memory://`, `postgres://` and `\"\"` behave as before; the `driver` field was dropped (not in the spec).",
+          "details": [
+            "A second overload, `createDatabaseConnection()` with no arguments, takes `DATABASE_URL`, `DATABASE_USERNAME` and `DATABASE_PASSWORD` from `process.env` instead, through the same `resolveDatabaseUrl`. It reads `process.env` only: loading the root `.env` stays the entry point's job, as for every library file in the repo."
+          ]
+        },
+        {
+          "path": "packages/db/src/index.ts",
+          "change": "changed",
+          "plan": { "steps": [3] },
+          "summary": "Exports the schema, the model types, `createDatabaseConnection`, `Database` and `DatabaseOptions`. `createDb`, `DEFAULT_PGLITE_DIR` and `DatabaseEnv` are no longer exported (nothing outside the package used them)."
+        },
+        {
+          "path": "packages/db/src/database-url.ts",
+          "change": "changed",
+          "plan": { "steps": [3] },
+          "summary": "Comment only: names `createDatabaseConnection()` instead of `createDb()`."
+        }
+      ]
+    },
+    {
+      "title": "Database package: configuration and migrations",
+      "files": [
+        {
+          "path": "packages/db/drizzle.config.ts",
+          "change": "changed",
+          "plan": { "steps": [3] },
+          "summary": "Comment only: names `createDatabaseConnection()` instead of `createDb()`."
+        },
+        {
+          "path": "packages/db/vitest.config.ts",
+          "change": "changed",
+          "plan": { "changes": [4] },
+          "summary": "No longer sets `DATABASE_URL`: tests open `memory://` databases directly, so nothing reads it."
+        },
+        {
+          "path": "packages/db/drizzle/0001_db_model.sql",
+          "change": "added",
+          "plan": { "steps": [4], "decisions": [12] },
+          "summary": "Generated migration creating the enum, the seven new tables, their constraints and indexes, and the two new `users` columns. `0000_init` is untouched."
+        },
+        {
+          "path": "packages/db/drizzle/meta/0001_snapshot.json",
+          "change": "added",
+          "plan": { "steps": [4] },
+          "summary": "drizzle-kit's snapshot of the schema after `0001`, used to diff the next migration."
+        },
+        {
+          "path": "packages/db/drizzle/meta/_journal.json",
+          "change": "changed",
+          "plan": { "steps": [4] },
+          "summary": "Records `0001_db_model`."
+        },
+        {
+          "path": "package.json",
+          "change": "changed",
+          "plan": { "changes": [1] },
+          "summary": "The root `db:generate` script ends with `--`, so arguments such as `--name` reach drizzle-kit instead of being swallowed by npm."
+        }
+      ]
+    },
+    {
+      "title": "Database package: tests",
+      "files": [
+        {
+          "path": "packages/db/test/helpers/database.ts",
+          "change": "added",
+          "plan": { "steps": [5] },
+          "summary": "`openTestDatabase()` (migrated `memory://` connection), `emptyTables()` (truncates every table found in the schema, restarting ids), `selectRows()` for raw SQL, and `expectPgError()`, which asserts the Postgres error code along Drizzle's `cause` chain."
+        },
+        {
+          "path": "packages/db/test/helpers/seed.ts",
+          "change": "added",
+          "plan": { "steps": [5], "changes": [3] },
+          "summary": "`resetAndSeed()`: two users, two venues, three genres, three artists and two shows with their bills and audiences. Returns the inserted rows, so tests don't depend on id values."
+        },
+        {
+          "path": "packages/db/test/migrations.test.ts",
+          "change": "added",
+          "plan": { "steps": [6], "changes": [6] },
+          "summary": "Migrates an empty database and checks that every migration ran once, that the tables are exactly those in `schema.ts`, and, per table, that columns, nullability, constraints and indexes match the schema. Catches a schema change with no migration."
+        },
+        {
+          "path": "packages/db/test/constraints.test.ts",
+          "change": "added",
+          "plan": { "steps": [6], "changes": [2, 6] },
+          "summary": "What the structure test can't see: duplicate and uppercase genres fail; an artist can't be on a show twice in another role; deletes cascade to join rows; deleting a referenced venue, artist or genre is refused (Postgres `restrict_violation`, 23001)."
+        },
+        {
+          "path": "packages/db/test/relations.test.ts",
+          "change": "added",
+          "plan": { "steps": [6], "changes": [6] },
+          "summary": "One query from each side of every relation, checking the nested rows are the right ones."
+        },
+        {
+          "path": "packages/db/test/client.test.ts",
+          "change": "added",
+          "summary": "The two `createDatabaseConnection` overloads: with no arguments it opens the database `DATABASE_URL` names (a temporary PGlite folder, checked to be written), rejects an unknown URL form and reads the credential variables; with a URL it ignores the environment."
+        },
+        {
+          "path": "packages/db/test/sanity.test.ts",
+          "change": "removed",
+          "plan": { "steps": [6] },
+          "summary": "The placeholder test."
+        }
+      ]
+    },
+    {
+      "title": "Docs and specs",
+      "files": [
+        {
+          "path": ".claude/rules/db.md",
+          "change": "changed",
+          "plan": { "steps": [7] },
+          "summary": "Uses `createDatabaseConnection` and `models.ts`; adds a \"Schema rules\" section (ids, shared catalog, structure-only constraints, delete rules, `timestamptz`, indexing foreign keys); the schema-change workflow now describes the `src/schema/` folder (one file per table, re-exported from `src/schema.ts`) and says to add `relations()` for new foreign keys in `src/schema/relations.ts`; code outside the package calls `createDatabaseConnection()` with no arguments to use the environment."
+        },
+        {
+          "path": "CLAUDE.md",
+          "change": "changed",
+          "summary": "Comment only: `db:generate` runs when the schema changes, not just `schema.ts`, now that the tables live in `src/schema/`."
+        },
+        {
+          "path": "README.md",
+          "change": "changed",
+          "plan": { "steps": [7] },
+          "summary": "Ticks the roadmap items this spec delivers: tables with foreign keys and join tables, exported model types, constraint tests."
+        },
+        {
+          "path": "specs/001-db-model/PLAN.md",
+          "change": "added",
+          "summary": "The plan: decisions, steps (all ticked), tests, verification, and the Changes found while building."
+        },
+        {
+          "path": "specs/001-db-model/CHANGELOG.json",
+          "change": "added",
+          "summary": "This file: every file the build touched, what changed and why. `/review-impl` renders it above each file's diff."
+        }
+      ]
+    }
+  ]
+}

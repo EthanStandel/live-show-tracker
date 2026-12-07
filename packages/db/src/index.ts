@@ -1,9 +1,7 @@
 export * from "./schema.ts";
-export type * from "./types.ts";
+export type * from "./models.ts";
 export {
-  createDb,
-  DEFAULT_PGLITE_DIR,
+  createDatabaseConnection,
   type Database,
-  type Db,
+  type DatabaseOptions,
 } from "./client.ts";
-export type { DatabaseEnv } from "./database-url.ts";

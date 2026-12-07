@@ -1,8 +1,7 @@
 import { defineConfig } from "vitest/config";
 
+// Tests open their own in-memory databases with createDatabaseConnection("memory://"):
+// see test/helpers/database.ts. Nothing reads DATABASE_URL during tests.
 export default defineConfig({
-  test: {
-    // Tests get a fresh in-memory database from createDb(): no folders, nothing left behind.
-    env: { DATABASE_URL: "memory://" },
-  },
+  test: {},
 });

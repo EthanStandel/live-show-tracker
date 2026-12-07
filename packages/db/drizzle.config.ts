@@ -4,7 +4,7 @@ import { defineConfig } from "drizzle-kit";
 import { resolveDatabaseUrl } from "./src/database-url.ts";
 
 // drizzle-kit runs with packages/db as cwd; the repo root holds .env and is where
-// relative file:// paths start (same rule as createDb()).
+// relative file:// paths start (same rule as createDatabaseConnection()).
 const repoRoot = resolve("../..");
 
 // Root .env (see .env.example), if present; variables already set win.

@@ -10,8 +10,13 @@ paths:
 Postgres in every environment; only the driver changes. `DATABASE_URL` (shell or root
 `.env`) picks it, with optional `DATABASE_USERNAME` / `DATABASE_PASSWORD`.
 `src/database-url.ts` (`resolveDatabaseUrl`, tested in `test/database-url.test.ts`) is
-the only place that interprets them; `createDb()`, `drizzle.config.ts` and `scripts/`
-all call it with the env object, and any new entry point must too:
+the only place that interprets them; `createDatabaseConnection(url, options)` (which
+passes its arguments in env form), `drizzle.config.ts` and `scripts/` all call it, and
+any new entry point must too. Code outside the package calls
+`createDatabaseConnection()` with no arguments to use the three variables from
+`process.env`, after its entry point loads the root `.env` (`process.loadEnvFile`; the
+package never loads it itself), or passes a URL and options to ignore the environment
+(tests use `"memory://"`; covered in `test/client.test.ts`):
 
 | `DATABASE_URL`                  | Driver                        | Use                   |
 | ------------------------------- | ----------------------------- | --------------------- |
@@ -22,8 +27,9 @@ all call it with the env object, and any new entry point must too:
 
 PGlite is real Postgres compiled to WASM, running inside the Node process: no server to
 install, and the same SQL, migrations and constraint behavior as production. Query code
-uses `Db` (`PgDatabase` over either driver) and must not depend on which driver is live;
-`createDb()` hides the driver-specific migrator and close.
+uses `Database["client"]` (`PgDatabase` over either driver) and must not depend on which
+driver is live; `createDatabaseConnection()` hides the driver-specific migrator and
+close.
 
 Any other form is an error. `file://` is our own marker for a PGlite folder, stripped
 before use; a relative folder resolves from the repo root (where `.env` lives), whatever
@@ -36,11 +42,31 @@ import it as `../src/database-url.ts`, like every relative import in the repo.
 A PGlite directory can only be open in one process at a time: stop the app before
 running `db:migrate`/`db:studio` on the same `pgdata/`.
 
+## Schema rules (spec 001)
+
+- Every table, join tables included, has an `id` identity key. Join tables (`acts`,
+  `artist_genres`, `show_audience`) are declared explicitly, each unique on its pair.
+- Venues, artists, genres and shows are shared by all users; a user's record is their
+  `show_audience` rows.
+- The database enforces structure, not input: keys, uniqueness, lowercase genre names
+  (`check`). Other validation belongs to the API.
+- Deletes: a user or show takes its join rows with it (`cascade`); a venue, artist or
+  genre still referenced is refused (`restrict`, Postgres error 23001).
+- Times are `timestamp with time zone`, read as `Date`.
+- Index foreign keys the API looks up in reverse; Postgres doesn't do it automatically.
+
 ## Workflow for a schema change
 
-1. Edit `src/schema.ts`.
-2. Add/adjust inferred types in `src/types.ts` (`typeof table.$inferSelect` for reads,
+1. Edit the table's file in `src/schema/` (one file per table; a join table's file
+   imports the tables it points at, never the reverse). A new table gets its own file,
+   re-exported from `src/schema.ts`: that barrel sits beside the folder, rather than
+   being `schema/index.ts`, so imports stay `./schema.ts`, and it is what drizzle-kit,
+   the client and the entry point load. Add `relations()` for any new foreign key in
+   `src/schema/relations.ts`, so `client.query` can nest it and Drizzle Studio shows
+   it.
+2. Add/adjust inferred types in `src/models.ts` (`typeof table.$inferSelect` for reads,
    `$inferInsert` for writes). Don't hand-write model types that duplicate the schema.
+   It holds types only and compiles to `dist/models.d.ts`.
 3. `npm run db:generate -- --name <what_changed>`, review the SQL in `drizzle/`.
 4. `npm run db:migrate`, then `npm run build`.
 

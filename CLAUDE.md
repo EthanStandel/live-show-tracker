@@ -62,7 +62,7 @@ npm run typecheck      # each package's src, test/ and scripts/
 npm run lint           # ESLint (eslint.config.ts) over every .ts file in the repo
 npm run format         # Prettier over the whole repo (format:check to only report)
 npm test               # Vitest, every workspace (npm run test:watch -w <pkg> to watch)
-npm run db:generate    # schema.ts changed → write a new migration into drizzle/
+npm run db:generate    # schema changed → write a new migration into drizzle/
 npm run db:migrate     # apply pending migrations to the database (drizzle-kit)
 npm run db:studio      # browse/edit the database in Drizzle Studio
 ```

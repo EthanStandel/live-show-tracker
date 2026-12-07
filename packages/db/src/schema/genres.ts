@@ -1,0 +1,15 @@
+import { sql } from "drizzle-orm";
+import { check, pgTable, text } from "drizzle-orm/pg-core";
+import { id } from "./columns.ts";
+
+export const genres = pgTable(
+  "genres",
+  {
+    id: id(),
+    /** Lowercase only, e.g. "post-hardcore", "stand-up comedy". */
+    name: text("name").notNull().unique(),
+  },
+  (table) => [
+    check("genres_name_lowercase", sql`${table.name} = lower(${table.name})`),
+  ],
+);

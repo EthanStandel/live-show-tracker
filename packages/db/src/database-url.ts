@@ -1,10 +1,10 @@
 import { resolve } from "node:path";
 
 /**
- * The one rule for reading the database settings, shared by `createDb()`,
- * drizzle.config.ts and scripts/. Takes the repo root as an argument: callers locate it
- * differently (drizzle-kit's config loader has no `import.meta.url`), and this file must
- * import nothing relative.
+ * The one rule for reading the database settings, shared by
+ * `createDatabaseConnection()`, drizzle.config.ts and scripts/. Takes the repo root as an
+ * argument: callers locate it differently (drizzle-kit's config loader has no
+ * `import.meta.url`), and this file must import nothing relative.
  *
  * `DATABASE_URL` must start with one of:
  * - `file://<folder>`: on-disk PGlite. `file://` is our own marker, stripped here; a

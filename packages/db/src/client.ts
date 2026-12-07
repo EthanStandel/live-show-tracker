@@ -1,4 +1,3 @@
-import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
@@ -7,56 +6,83 @@ import { migrate as migratePglite } from "drizzle-orm/pglite/migrator";
 import { drizzle as drizzleNodePg } from "drizzle-orm/node-postgres";
 import { migrate as migrateNodePg } from "drizzle-orm/node-postgres/migrator";
 import pg from "pg";
-import {
-  DEFAULT_PGLITE_PATH,
-  resolveDatabaseUrl,
-  type DatabaseEnv,
-} from "./database-url.ts";
+import { type DatabaseEnv, resolveDatabaseUrl } from "./database-url.ts";
 import * as schema from "./schema.ts";
 
 /** Repo root (this file is packages/db/{src,dist}/client): relative paths resolve from here. */
 const REPO_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 
-/** Local default: an embedded PGlite database in packages/db/pgdata. */
-export const DEFAULT_PGLITE_DIR = resolve(REPO_ROOT, DEFAULT_PGLITE_PATH);
-
 const MIGRATIONS_FOLDER = fileURLToPath(new URL("../drizzle", import.meta.url));
 
-/** A Drizzle database over either driver. Query code only ever sees this. */
-export type Db = PgDatabase<PgQueryResultHKT, typeof schema>;
+/** Credentials for a `postgres://` URL, kept out of the URL itself. Ignored for PGlite. */
+export type DatabaseOptions = {
+  username?: string;
+  password?: string;
+};
 
-export interface Database {
-  db: Db;
-  driver: "node-postgres" | "pglite";
+export type Database = {
+  /** The Drizzle client. Query code only ever sees this, whichever driver is live. */
+  client: PgDatabase<PgQueryResultHKT, typeof schema>;
+  close: () => Promise<void>;
   /** Apply the migrations in ./drizzle that this database has not had yet. */
-  migrate(): Promise<void>;
-  close(): Promise<void>;
-}
+  migrate: () => Promise<void>;
+};
 
 /**
- * Open a database from `DATABASE_URL` (plus `DATABASE_USERNAME` / `DATABASE_PASSWORD`),
- * read from `env`: `process.env` by default, or pass values directly, e.g.
- * `createDb({ DATABASE_URL: "memory://" })`. See database-url.ts for the accepted forms;
- * unset means `file://./packages/db/pgdata`.
+ * Open the database that `DATABASE_URL`, `DATABASE_USERNAME` and `DATABASE_PASSWORD`
+ * in `process.env` name (unset `DATABASE_URL` means the local default). Reads
+ * `process.env` only: the entry point loads the root `.env` into it first, with
+ * `process.loadEnvFile`.
  */
-export function createDb(env: DatabaseEnv = process.env): Database {
+export function createDatabaseConnection(): Database;
+/**
+ * Open a database. `url` takes the same forms as `DATABASE_URL` (see database-url.ts):
+ * - `file://<folder>`: PGlite on disk; a relative folder starts at the repo root.
+ * - `memory://`: PGlite in memory (tests).
+ * - `postgres://…` / `postgresql://…`: a Postgres server, via node-postgres.
+ * - `""`: the local default, `file://./packages/db/pgdata`.
+ *
+ * `options.username` / `options.password` are percent-encoded into a `postgres://` URL.
+ */
+export function createDatabaseConnection(
+  url: string,
+  options?: DatabaseOptions,
+): Database;
+export function createDatabaseConnection(
+  url?: string,
+  options: DatabaseOptions = {},
+): Database {
+  const env: DatabaseEnv =
+    url === undefined
+      ? {
+          DATABASE_URL: process.env.DATABASE_URL,
+          DATABASE_USERNAME: process.env.DATABASE_USERNAME,
+          DATABASE_PASSWORD: process.env.DATABASE_PASSWORD,
+        }
+      : {
+          DATABASE_URL: url,
+          DATABASE_USERNAME: options.username,
+          DATABASE_PASSWORD: options.password,
+        };
   const target = resolveDatabaseUrl(env, REPO_ROOT);
+
   if (target.kind === "postgres") {
     const pool = new pg.Pool({ connectionString: target.url });
-    const db = drizzleNodePg(pool, { schema });
+    const client = drizzleNodePg(pool, { schema });
     return {
-      db,
-      driver: "node-postgres",
-      migrate: () => migrateNodePg(db, { migrationsFolder: MIGRATIONS_FOLDER }),
+      client,
       close: () => pool.end(),
+      migrate: () =>
+        migrateNodePg(client, { migrationsFolder: MIGRATIONS_FOLDER }),
     };
   }
-  const client = new PGlite(target.kind === "memory" ? target.url : target.dir);
-  const db = drizzlePglite(client, { schema });
+
+  const pglite = new PGlite(target.kind === "memory" ? target.url : target.dir);
+  const client = drizzlePglite(pglite, { schema });
   return {
-    db,
-    driver: "pglite",
-    migrate: () => migratePglite(db, { migrationsFolder: MIGRATIONS_FOLDER }),
-    close: () => client.close(),
+    client,
+    close: () => pglite.close(),
+    migrate: () =>
+      migratePglite(client, { migrationsFolder: MIGRATIONS_FOLDER }),
   };
 }

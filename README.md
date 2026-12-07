@@ -43,11 +43,11 @@ more specs in `specs/` when work starts, and items get checked off as they ship.
 
 ### 1. Data model _(in progress: [001](specs/001-db-model/SPEC.md))_
 
-- [ ] Tables for users, venues, artists, genres and shows, with foreign keys and join
+- [x] Tables for users, venues, artists, genres and shows, with foreign keys and join
       tables for many-to-many relations
 - [ ] Track whether a user attended a show or plans to
-- [ ] Exported TypeScript model types for the other packages
-- [ ] Tests for the database's constraints (e.g. no duplicate genres)
+- [x] Exported TypeScript model types for the other packages
+- [x] Tests for the database's constraints (e.g. no duplicate genres)
 - [ ] Sample data for local development
 
 ### 2. Data access with ownership rules
