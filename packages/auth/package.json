@@ -1,0 +1,40 @@
+{
+  "name": "@live-show-tracker/auth",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p test && tsc -p scripts",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "clean": "rm -rf dist",
+    "dev": "node --env-file-if-exists=../../.env --watch src/server.ts",
+    "start": "node --env-file-if-exists=../../.env dist/server.js",
+    "try-flow": "tsc -p scripts && node --env-file-if-exists=../../.env scripts/try-flow.ts"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.11",
+    "@live-show-tracker/db": "*",
+    "drizzle-orm": "^0.45.4",
+    "hono": "^4.13.23",
+    "ipaddr.js": "^2.5.0",
+    "openid-client": "^6.9.1",
+    "undici": "^8.14.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "vitest": "^5.1.2"
+  },
+  "files": [
+    "dist"
+  ]
+}

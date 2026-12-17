@@ -13,14 +13,20 @@ including interactive views in the chat itself.
 ```mermaid
 flowchart TD
   hosts["Chat hosts<br/>Claude, ChatGPT, Gemini"]
+  google["Google sign-in"]
+  auth["@live-show-tracker/auth<br/>OAuth server: sign-in, consent, tokens"]
   web["Web app<br/>sign in with Google"]
   mcp["MCP server + agents<br/>tools and in-chat UI"]
   db["@live-show-tracker/db<br/>schema, model types, migrations"]
   pg[("PostgreSQL")]
 
+  hosts -- "connect a user (OAuth)" --> auth
+  auth --> google
   hosts --> mcp
+  mcp -- "check each token" --> auth
   web --> db
   mcp --> db
+  auth --> db
   db --> pg
 
   classDef planned stroke-dasharray: 5 5
@@ -31,7 +37,11 @@ Dashed boxes are planned and haven't been built yet.
 
 - **Database** (`packages/db`): the data model for users, venues, artists, genres and
   shows, written with [Drizzle ORM](https://orm.drizzle.team) for PostgreSQL. Exports the TypeScript model types and Drizzle client.
-- **Web app** (planned): Authentication & authorization for the MCP server. Uses sign-in with Google to authenticate but produces and validates a bespoke token.
+- **Auth service** (`packages/auth`, [spec 002](specs/002-auth-flow/SPEC.md)): the
+  OAuth 2.1 authorization server chat hosts connect through. A user signs in with
+  Google and approves the host; the host gets opaque access and refresh tokens, and
+  the MCP server checks each access token with `introspectAccessToken()`.
+- **Web app** (planned): see and edit your shows in a browser, signing in with Google.
 - **MCP server and agents** (planned): let AI agents read and change the data on a user's
   behalf, under the same ownership rules, and render interactive views inside chat hosts
   that support them.
@@ -96,6 +106,21 @@ more specs in `specs/` when work starts, and items get checked off as they ship.
 - Letting users share their show history with other users under their public username
 - Venue time zones, so times always show in the venue's local time
 
+### Backlog
+
+Repo and tooling work, not tied to a milestone.
+
+Each item has an ID, so code and specs can point at it.
+
+- [ ] **BACKLOG-001.** Split the workspaces into `apps/` (things that run: the auth
+      service now, then the API, MCP server and web app) and `packages/` (libraries
+      they import: `db`). Plain npm workspaces, no Turborepo. `auth` itself splits in
+      two: the service moves to `apps/auth`, and the introspection client the API/MCP
+      server imports (`introspectAccessToken`, `loadIntrospectionConfig`, the scopes:
+      today `packages/auth/src/index.ts`) becomes a library package of its own under
+      `packages/`, since an app shouldn't import from another app. `db` and its
+      default `pgdata/` stay in `packages/db`.
+
 ## Getting started
 
 This is an NPM workspaces monorepo, so installing from the root handles all workspace packages.
@@ -105,7 +130,30 @@ npm install            # also creates the local database in packages/db/pgdata/
 npm run build
 npm run db:studio      # browse it at https://local.drizzle.studio
 npm test
+npm run dev            # every app in watch mode, in parallel (the auth service needs .env, below)
 ```
+
+### Running the auth service
+
+The auth service needs a Google OAuth client and a secret for its own callers:
+
+1. In the [Google Cloud console](https://console.cloud.google.com/apis/credentials),
+   create an OAuth client ID of type **Web application**, with
+   `http://localhost:7469/callback/google` (your `AUTH_ISSUER_URL` +
+   `/callback/google`) as an authorized redirect URI. The consent screen needs the
+   `openid`, `email` and `profile` scopes only.
+2. Copy `.env.example` to `.env` and fill in `GOOGLE_CLIENT_ID`,
+   `GOOGLE_CLIENT_SECRET` and `AUTH_INTROSPECTION_SECRET` (any long random string,
+   e.g. `openssl rand -base64 32`).
+3. `npm run auth:dev` starts it on http://localhost:7469 (or `npm run dev`, which also
+   rebuilds `packages/db` on change). Chat hosts discover it at
+   `/.well-known/oauth-authorization-server`.
+4. `npm run try-flow -w @live-show-tracker/auth` plays a chat host against it: open
+   the URL it prints, sign in with Google, approve, and it prints the user the token
+   belongs to.
+
+With the default local database, stop the auth service before `npm run db:migrate` or
+`npm run db:studio`: a PGlite folder can be open in one process at a time.
 
 ### Choosing a database
 

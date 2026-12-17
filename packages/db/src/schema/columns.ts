@@ -7,3 +7,6 @@ export const id = () =>
 /** A point in time; Postgres stores the instant, not the offset it was given in. */
 export const instant = (name: string) =>
   timestamp(name, { withTimezone: true, mode: "date" });
+
+/** When the row was inserted, set by the database. */
+export const createdAt = () => instant("created_at").notNull().defaultNow();

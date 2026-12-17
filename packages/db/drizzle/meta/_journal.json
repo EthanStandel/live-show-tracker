@@ -15,6 +15,20 @@
       "when": 1796615042902,
       "tag": "0001_db_model",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796683314837,
+      "tag": "0002_auth_flow",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796760930169,
+      "tag": "0003_drop_oauth_consents",
+      "breakpoints": true
     }
   ]
 }

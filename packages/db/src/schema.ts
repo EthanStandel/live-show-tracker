@@ -11,6 +11,9 @@
  *
  * Deletes follow ownership: removing a user or a show removes its join rows, while
  * removing a venue, artist or genre that something still points at is refused.
+ *
+ * The `oauth_*` tables belong to the auth service (`@live-show-tracker/auth`): only it
+ * writes them. Deleting a user or a client removes every auth row that points at it.
  */
 export * from "./schema/users.ts";
 export * from "./schema/venues.ts";
@@ -20,4 +23,10 @@ export * from "./schema/artist-genres.ts";
 export * from "./schema/shows.ts";
 export * from "./schema/acts.ts";
 export * from "./schema/show-audience.ts";
+export * from "./schema/oauth-clients.ts";
+export * from "./schema/oauth-authorization-requests.ts";
+export * from "./schema/oauth-grants.ts";
+export * from "./schema/oauth-authorization-codes.ts";
+export * from "./schema/oauth-access-tokens.ts";
+export * from "./schema/oauth-refresh-tokens.ts";
 export * from "./schema/relations.ts";

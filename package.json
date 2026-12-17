@@ -5,13 +5,15 @@
   "description": "Live Show Tracker: a personal record of live shows seen and planned, with a web app, MCP server and agents to read and edit it.",
   "type": "module",
   "engines": {
-    "node": ">=22.18"
+    "node": ">=22.19"
   },
   "workspaces": [
-    "packages/db"
+    "packages/db",
+    "packages/auth"
   ],
   "scripts": {
     "build": "npm run build --workspaces --if-present",
+    "dev": "concurrently --kill-others-on-fail --prefix-colors auto --pad-prefix \"npm:*:dev\"",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "lint": "eslint .",
     "format": "prettier --write .",
@@ -21,10 +23,14 @@
     "db:generate": "npm run db:generate -w @live-show-tracker/db --",
     "db:migrate": "npm run db:migrate -w @live-show-tracker/db",
     "db:studio": "npm run db:studio -w @live-show-tracker/db",
+    "db:dev": "npm run dev -w @live-show-tracker/db",
+    "auth:dev": "npm run dev -w @live-show-tracker/auth",
+    "auth:start": "npm run start -w @live-show-tracker/auth",
     "postinstall": "npm run db:migrate:if-missing -w @live-show-tracker/db"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
+    "concurrently": "^10.0.7",
     "eslint": "^10.16.0",
     "jiti": "^2.7.0",
     "prettier": "^3.10.2",

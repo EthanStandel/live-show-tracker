@@ -1,0 +1,947 @@
+{
+  "$schema": "../../.claude/skills/review-impl/changelog.schema.json",
+  "id": "002",
+  "name": "auth-flow",
+  "title": "Auth flow",
+  "built": "2026-12-07",
+  "summary": "Adds `packages/auth`, an OAuth 2.1 authorization server for chat hosts (CIMD and DCR registration, Google sign-in, consent, opaque hashed tokens with rotation, revocation and introspection), its six tables in `packages/db`, and the `introspectAccessToken` helper for the future API/MCP server.",
+  "groups": [
+    {
+      "title": "Auth package: entry points and wiring",
+      "files": [
+        {
+          "path": "packages/auth/src/index.ts",
+          "change": "added",
+          "plan": {
+            "steps": [9],
+            "decisions": [5, 23],
+            "changes": [10]
+          },
+          "summary": "The package's public face for other packages: `introspectAccessToken`, `IntrospectionError`, `loadIntrospectionConfig` and the scope types. It imports nothing from Hono, the database or the server; it becomes a library package of its own under BACKLOG-001."
+        },
+        {
+          "path": "packages/auth/src/introspect-access-token.ts",
+          "change": "added",
+          "plan": {
+            "steps": [9],
+            "decisions": [23],
+            "changes": [8, 10]
+          },
+          "summary": "`introspectAccessToken(token, resource, config, options?)`: asks the auth service's introspection endpoint with the URL and credentials in `config` (from `loadIntrospectionConfig()`; it never reads `process.env`), checks the token was issued for `resource`, and returns the user ID and scopes. Inactive and wrong-resource tokens are results; an unreachable service or refused credentials throw `IntrospectionError`. A note points at BACKLOG-001."
+        },
+        {
+          "path": "packages/auth/src/introspection-config.ts",
+          "change": "added",
+          "plan": {
+            "decisions": [7, 23],
+            "changes": [10]
+          },
+          "summary": "`loadIntrospectionConfig()`: the issuer and introspection credentials an introspecting service needs, all required, checked with zod. Also the pieces `loadAuthConfig()` reuses: the issuer check, `requiredEnv` and `parseEnv` (one error naming every bad variable)."
+        },
+        {
+          "path": "packages/auth/src/server.ts",
+          "change": "added",
+          "plan": {
+            "steps": [10],
+            "decisions": [5, 25],
+            "changes": [10]
+          },
+          "summary": "Entry point: its npm scripts load the root `.env` (`--env-file-if-exists`); it validates config with `loadAuthConfig()`, opens the database, wires the real Google sign-in, clock and safe fetcher into `createAuthApp`, serves with `@hono/node-server`, runs `cleanStaleAuthDataFromDatabase` at start and hourly, and closes the database on SIGINT/SIGTERM."
+        },
+        {
+          "path": "packages/auth/src/app.ts",
+          "change": "added",
+          "plan": {
+            "steps": [4, 6, 7, 8],
+            "decisions": [1, 5],
+            "changes": [10]
+          },
+          "summary": "`createAuthApp(deps)`: the route table (`app.get(\"/authorize\", authorize)` …) after the request log and a middleware that puts `deps` on every request. `AuthApp` is its type. All outside dependencies come in through `deps`, so each test builds its own app."
+        },
+        {
+          "path": "packages/auth/src/deps.ts",
+          "change": "added",
+          "plan": {
+            "steps": [4],
+            "decisions": [5, 6],
+            "changes": [2, 10]
+          },
+          "summary": "`AuthDeps`: database (`DatabaseClient`), config, `SignInProvider`, clock and metadata fetcher, the seams tests replace. `AuthEnv` and `AuthHandler` type the handlers that read them with `c.get(\"deps\")`."
+        },
+        {
+          "path": "packages/auth/src/config.ts",
+          "change": "added",
+          "plan": {
+            "steps": [3],
+            "decisions": [7],
+            "changes": [7, 8, 10]
+          },
+          "summary": "`loadAuthConfig()`: parses every auth variable with zod at startup (all required, no fallbacks) and fails with one message naming every missing or invalid one. Issuer must be HTTPS (localhost excepted) with no path, and its port (or the scheme's default, 80 or 443) is the listen port; resources are canonical URLs, the first being the default."
+        },
+        {
+          "path": "packages/auth/src/local-host.ts",
+          "change": "added",
+          "plan": {
+            "changes": [10]
+          },
+          "summary": "`isLocalHost`: the hosts where plain HTTP is allowed, shared by the issuer check and redirect-URI rules."
+        },
+        {
+          "path": "packages/auth/src/lifetimes.ts",
+          "change": "added",
+          "plan": {
+            "steps": [4],
+            "decisions": [10, 25],
+            "changes": [2]
+          },
+          "summary": "Every duration in one place: access token 1 hour, refresh token 30 days from last use, code 5 minutes, authorization request 10 minutes, metadata refetch 1 hour, and the cleanup windows."
+        },
+        {
+          "path": "packages/auth/src/logging.ts",
+          "change": "added",
+          "plan": {
+            "steps": [3],
+            "decisions": [26]
+          },
+          "summary": "Request log of method, path, status and duration only: never the query string (codes and `state`), headers or bodies. Replaces Hono's logger, which prints full URLs."
+        }
+      ]
+    },
+    {
+      "title": "Auth package: OAuth building blocks",
+      "files": [
+        {
+          "path": "packages/auth/src/oauth/secrets.ts",
+          "change": "added",
+          "plan": {
+            "steps": [3],
+            "decisions": [8]
+          },
+          "summary": "Prefixed 256-bit secrets (`lst_at_`, `lst_rt_`, `lst_ac_`, `lst_cs_`, `lst_ar_`), their SHA-256 storage form, and constant-time comparison. The prefixes let scanners spot leaks and let revocation and introspection tell token types apart."
+        },
+        {
+          "path": "packages/auth/src/oauth/pkce.ts",
+          "change": "added",
+          "plan": {
+            "steps": [3],
+            "decisions": [16, 20]
+          },
+          "summary": "S256-only PKCE: challenge format check and verifier check (constant time)."
+        },
+        {
+          "path": "packages/auth/src/oauth/scopes.ts",
+          "change": "added",
+          "plan": {
+            "steps": [3],
+            "decisions": [16]
+          },
+          "summary": "`shows:read` and `shows:write`; unknown scopes are dropped and a request with none asks for both, as the spec says."
+        },
+        {
+          "path": "packages/auth/src/oauth/resources.ts",
+          "change": "added",
+          "plan": {
+            "steps": [3],
+            "decisions": [16]
+          },
+          "summary": "RFC 8707 resource handling: canonical form (lowercased host, bare `/` dropped, no fragment), the allowlist, and the default for requests that name none. Unlisted resources are `invalid_target`."
+        },
+        {
+          "path": "packages/auth/src/oauth/redirect-uris.ts",
+          "change": "added",
+          "plan": {
+            "steps": [4],
+            "decisions": [14, 15],
+            "changes": [2, 10]
+          },
+          "summary": "Which redirect URIs a client may register: `https:`, or `http:` on a loopback host, with no fragment or credentials."
+        },
+        {
+          "path": "packages/auth/src/oauth/responses.ts",
+          "change": "added",
+          "plan": {
+            "steps": [3],
+            "decisions": [19]
+          },
+          "summary": "OAuth error shapes and `clientRedirectUrl()`, the one builder for every redirect back to a client, which always adds `iss` (RFC 9207) and `state`."
+        }
+      ]
+    },
+    {
+      "title": "Auth package: clients",
+      "files": [
+        {
+          "path": "packages/auth/src/clients/safe-fetch.ts",
+          "change": "added",
+          "plan": {
+            "steps": [4],
+            "decisions": [4, 13]
+          },
+          "summary": "Server-side request forgery guard for client-supplied URLs: HTTPS only, IP literals checked up front, and every DNS answer checked inside the connection's own lookup (undici `Agent`), allowing only addresses ipaddr.js classifies as `unicast`. No redirects, 5-second timeout, 5 KB cap."
+        },
+        {
+          "path": "packages/auth/src/clients/metadata-document.ts",
+          "change": "added",
+          "plan": {
+            "steps": [4],
+            "decisions": [12, 13]
+          },
+          "summary": "Client ID Metadata Documents: URL form check, fetch, and validation (`client_id` equals the URL and isn't us, redirect URIs, `none` auth method, no secret, grant and response types). Failures are results, marked transient for network trouble and 5xx."
+        },
+        {
+          "path": "packages/auth/src/clients/dynamic-registration.ts",
+          "change": "added",
+          "plan": {
+            "steps": [4],
+            "decisions": [14]
+          },
+          "summary": "RFC 7591 registration: validates redirect URIs, auth method (default `client_secret_basic`), grant and response types; ignores unknown fields; stores only the secret's hash and returns the secret once."
+        },
+        {
+          "path": "packages/auth/src/clients/clients.ts",
+          "change": "added",
+          "plan": {
+            "steps": [4],
+            "decisions": [12, 20],
+            "changes": [10]
+          },
+          "summary": "Client lookup (`findOAuthClientByClientId`) and authentication. Metadata document clients are created on their first valid fetch and refetched after an hour; failed fetches aren't stored. `authenticateClient` accepts only the method a client registered (Basic, post, or none)."
+        }
+      ]
+    },
+    {
+      "title": "Auth package: sign-in, consent and tokens",
+      "files": [
+        {
+          "path": "packages/auth/src/google.ts",
+          "change": "added",
+          "plan": {
+            "steps": [5],
+            "decisions": [2],
+            "changes": [10]
+          },
+          "summary": "`createGoogleSignIn`: the `SignInProvider` implementation with `openid-client`: discovery, PKCE, `state`, `nonce`, ID-token checks, `prompt=select_account`. Returns email, `email_verified` and display name."
+        },
+        {
+          "path": "packages/auth/src/sign-in-provider.ts",
+          "change": "added",
+          "plan": {
+            "decisions": [2],
+            "changes": [10]
+          },
+          "summary": "The provider-neutral sign-in interface the flow uses: `SignInProvider`, `SignInIdentity` and `SignInSecrets` (plain OpenID Connect: email, verified flag, name; state, nonce, PKCE verifier). Google implements it; tests fake it."
+        },
+        {
+          "path": "packages/auth/src/users.ts",
+          "change": "added",
+          "plan": {
+            "steps": [5],
+            "decisions": [17],
+            "changes": [10]
+          },
+          "summary": "`findOrCreateUser`: matches the verified email case-insensitively (`findUserByEmail`); a new user is named by the provider's display name or the email's local part. A concurrent first sign-in resolves to one row (`on conflict do nothing`, then re-read)."
+        },
+        {
+          "path": "packages/auth/src/grants/authorization-requests.ts",
+          "change": "added",
+          "plan": {
+            "steps": [6],
+            "decisions": [16, 17],
+            "changes": [2, 10]
+          },
+          "summary": "Authorization requests in progress: stored with a hashed handle, which is also the sign-in provider's `state` and lives in an HttpOnly, `SameSite=Lax` cookie. `findPendingRequestByHandle` requires cookie and handle to match, for the callback and consent alike (no login CSRF, no cross-site consent posts)."
+        },
+        {
+          "path": "packages/auth/src/grants/codes.ts",
+          "change": "added",
+          "plan": {
+            "steps": [6],
+            "decisions": [9, 19]
+          },
+          "summary": "Issues a code: creates the grant (user, client, resource, approved scopes) and the hashed one-time code in one transaction."
+        },
+        {
+          "path": "packages/auth/src/grants/tokens.ts",
+          "change": "added",
+          "plan": {
+            "steps": [7],
+            "decisions": [9, 10, 11, 20],
+            "changes": [3, 10]
+          },
+          "summary": "The token grants. Code exchange checks client, redirect URI, PKCE and resource before spending the code (a conditional update), and a reused code revokes its grant. Refresh rotates public clients' tokens (reuse revokes the grant) and slides confidential clients' expiry; a narrower scope applies to the new access token only."
+        },
+        {
+          "path": "packages/auth/src/routes/authorize.ts",
+          "change": "added",
+          "plan": {
+            "steps": [6],
+            "decisions": [16],
+            "changes": [3, 10]
+          },
+          "summary": "`GET /authorize`: client and redirect URI problems are shown here, never redirected; every other problem redirects with `error`, `state` and `iss`. On success, stores the request, sets the cookie and redirects to Google. Exported as an `AuthHandler` that `app.ts` routes."
+        },
+        {
+          "path": "packages/auth/src/routes/google-callback.ts",
+          "change": "added",
+          "plan": {
+            "steps": [6, 13],
+            "decisions": [17],
+            "changes": [3, 6, 10]
+          },
+          "summary": "`GET /callback/google`: requires the cookie to match `state`, finishes Google sign-in, refuses unverified emails, finds or creates the user, then shows the consent page. It shows it on every authorization: approvals aren't remembered. Exported as an `AuthHandler` that `app.ts` routes."
+        },
+        {
+          "path": "packages/auth/src/routes/consent.ts",
+          "change": "added",
+          "plan": {
+            "steps": [6, 13],
+            "decisions": [18],
+            "changes": [3, 6, 10]
+          },
+          "summary": "`POST /consent`: approve or deny; write is granted only if its box stayed ticked. Nothing is stored about the choice, so the next authorization asks again. Exported as an `AuthHandler` that `app.ts` routes."
+        },
+        {
+          "path": "packages/auth/src/routes/complete.ts",
+          "change": "added",
+          "plan": {
+            "steps": [6],
+            "decisions": [19],
+            "changes": [2]
+          },
+          "summary": "Shared endings for the callback and consent routes: issue the code and redirect, or redirect with an error. Both end the request and clear its cookie."
+        },
+        {
+          "path": "packages/auth/src/routes/token.ts",
+          "change": "added",
+          "plan": {
+            "steps": [7],
+            "decisions": [20],
+            "changes": [10]
+          },
+          "summary": "`POST /token`: form bodies, client authentication by registered method, both grant types, `no-store` responses. Exported as an `AuthHandler` that `app.ts` routes."
+        },
+        {
+          "path": "packages/auth/src/routes/form.ts",
+          "change": "added",
+          "plan": {
+            "steps": [7],
+            "decisions": [20],
+            "changes": [2]
+          },
+          "summary": "Reads form-urlencoded bodies for the token, revocation and introspection endpoints."
+        },
+        {
+          "path": "packages/auth/src/routes/revoke.ts",
+          "change": "added",
+          "plan": {
+            "steps": [8],
+            "decisions": [21],
+            "changes": [10]
+          },
+          "summary": "`POST /revoke` (RFC 7009): an access token alone, or a refresh token's whole grant, only for the client it was issued to; always answers 200. Exported as an `AuthHandler` that `app.ts` routes."
+        },
+        {
+          "path": "packages/auth/src/routes/introspect.ts",
+          "change": "added",
+          "plan": {
+            "steps": [8],
+            "decisions": [22],
+            "changes": [10]
+          },
+          "summary": "`POST /introspect` (RFC 7662): Basic credentials from config, compared in constant time; access tokens only; inactive answers carry nothing but `active: false`. Exported as an `AuthHandler` that `app.ts` routes."
+        },
+        {
+          "path": "packages/auth/src/routes/metadata.ts",
+          "change": "added",
+          "plan": {
+            "steps": [8],
+            "decisions": [24],
+            "changes": [10]
+          },
+          "summary": "`GET /.well-known/oauth-authorization-server` (RFC 8414), with CIMD and `iss` support advertised. OpenID discovery is deliberately not served. Exported as an `AuthHandler` that `app.ts` routes."
+        },
+        {
+          "path": "packages/auth/src/routes/register.ts",
+          "change": "added",
+          "plan": {
+            "steps": [4],
+            "decisions": [14],
+            "changes": [10]
+          },
+          "summary": "`POST /register`: JSON in, 201 with the registration (and secret, once) out. Exported as an `AuthHandler` that `app.ts` routes."
+        },
+        {
+          "path": "packages/auth/src/pages/layout.ts",
+          "change": "added",
+          "plan": {
+            "steps": [6],
+            "decisions": [18],
+            "changes": [2, 9]
+          },
+          "summary": "Shared page shell with the security headers: CSP (`default-src 'none'`, `form-action 'self'`, `frame-ancestors 'none'`), `X-Frame-Options: DENY`, `no-store`. `hono/html` escapes every value. A page can name one URL its form answers redirect to; `formActionSource` turns it into a `form-action` source (its origin, `http:` for `[::1]`, nothing for a host CSP would misread)."
+        },
+        {
+          "path": "packages/auth/src/pages/consent.ts",
+          "change": "added",
+          "plan": {
+            "steps": [6],
+            "decisions": [18],
+            "changes": [9]
+          },
+          "summary": "The consent page: names the client by its real host (metadata document or redirect URI), shows its own name only as a claim, read fixed and write as a ticked checkbox. Its `form-action` allows the redirect URI, so the browser follows the 303 back to the client."
+        },
+        {
+          "path": "packages/auth/src/pages/error.ts",
+          "change": "added",
+          "plan": {
+            "steps": [6],
+            "decisions": [16]
+          },
+          "summary": "The error page used whenever redirecting to the client would be unsafe."
+        },
+        {
+          "path": "packages/auth/src/clean-stale-auth-data.ts",
+          "change": "added",
+          "plan": {
+            "steps": [10],
+            "decisions": [25],
+            "changes": [10]
+          },
+          "summary": "`cleanStaleAuthDataFromDatabase(db, now)`: deletes expired requests, codes a day past expiry, expired tokens (rotated refresh tokens stay until they'd have expired), empty grants, and unused or idle DCR clients. Runs in one transaction; returns counts."
+        }
+      ]
+    },
+    {
+      "title": "Database package",
+      "files": [
+        {
+          "path": "packages/db/src/schema/oauth-clients.ts",
+          "change": "added",
+          "plan": {
+            "steps": [2],
+            "decisions": [12]
+          },
+          "summary": "`oauth_clients` and the `oauth_client_kind` / `oauth_client_auth_method` enums: both registration kinds in one table, with the DCR secret's hash, the metadata fetch time and `last_issued_at` for cleanup."
+        },
+        {
+          "path": "packages/db/src/client.ts",
+          "change": "changed",
+          "plan": {
+            "changes": [10]
+          },
+          "summary": "Names the Drizzle client type `DatabaseClient`, so every package uses one name for it."
+        },
+        {
+          "path": "packages/db/src/index.ts",
+          "change": "changed",
+          "plan": {
+            "changes": [10]
+          },
+          "summary": "Exports `DatabaseClient` beside `Database`."
+        },
+        {
+          "path": "packages/db/src/schema/oauth-authorization-requests.ts",
+          "change": "added",
+          "plan": {
+            "steps": [2],
+            "decisions": [16]
+          },
+          "summary": "`oauth_authorization_requests`: an authorization between `/authorize` and its code, keyed by the handle's hash."
+        },
+        {
+          "path": "packages/db/src/schema/oauth-grants.ts",
+          "change": "added",
+          "plan": {
+            "steps": [2],
+            "decisions": [9]
+          },
+          "summary": "`oauth_grants`: one completed authorization; codes and tokens point here, so revoking it revokes the chain."
+        },
+        {
+          "path": "packages/db/src/schema/oauth-authorization-codes.ts",
+          "change": "added",
+          "plan": {
+            "steps": [2],
+            "decisions": [9, 10]
+          },
+          "summary": "`oauth_authorization_codes`: hashed one-time codes with their redirect URI, PKCE challenge, expiry and `used_at`."
+        },
+        {
+          "path": "packages/db/src/schema/oauth-access-tokens.ts",
+          "change": "added",
+          "plan": {
+            "steps": [2],
+            "decisions": [8, 9]
+          },
+          "summary": "`oauth_access_tokens`: hashed opaque access tokens with their scopes, expiry and revocation."
+        },
+        {
+          "path": "packages/db/src/schema/oauth-refresh-tokens.ts",
+          "change": "added",
+          "plan": {
+            "steps": [2],
+            "decisions": [9, 11]
+          },
+          "summary": "`oauth_refresh_tokens`: hashed refresh tokens with sliding expiry, `rotated_at` (reuse detection) and revocation."
+        },
+        {
+          "path": "packages/db/src/schema/columns.ts",
+          "change": "changed",
+          "plan": {
+            "steps": [2],
+            "decisions": [25]
+          },
+          "summary": "Adds `createdAt()`, a `created_at` column the database fills, used by the auth tables and their cleanup."
+        },
+        {
+          "path": "packages/db/src/schema.ts",
+          "change": "changed",
+          "plan": {
+            "steps": [2, 13],
+            "changes": [6]
+          },
+          "summary": "Re-exports the six auth tables and notes in the overview that only the auth service writes them and that user and client deletes cascade to them."
+        },
+        {
+          "path": "packages/db/src/schema/relations.ts",
+          "change": "changed",
+          "plan": {
+            "steps": [2, 13],
+            "changes": [6]
+          },
+          "summary": "Relations for every new foreign key, so `client.query` can nest them and Drizzle Studio shows them; `users` gains `oauthGrants`."
+        },
+        {
+          "path": "packages/db/src/models.ts",
+          "change": "changed",
+          "plan": {
+            "steps": [2, 13],
+            "changes": [6]
+          },
+          "summary": "Inferred `OAuth…` model types (each with a `New…` insert type) and the two enum types."
+        }
+      ]
+    },
+    {
+      "title": "Configuration and migrations",
+      "files": [
+        {
+          "path": "packages/db/drizzle/0002_auth_flow.sql",
+          "change": "added",
+          "plan": {
+            "steps": [2]
+          },
+          "summary": "Generated migration: the two enums, seven tables (`oauth_consents` among them, which `0003` drops again), cascading foreign keys, unique hashes and the reverse-lookup and expiry indexes. Touches no existing table."
+        },
+        {
+          "path": "packages/db/drizzle/0003_drop_oauth_consents.sql",
+          "change": "added",
+          "plan": {
+            "steps": [13],
+            "changes": [6]
+          },
+          "summary": "Generated migration: drops `oauth_consents`. A new migration rather than an edit to `0002_auth_flow`, which is already applied to the local database."
+        },
+        {
+          "path": "packages/db/drizzle/meta/0002_snapshot.json",
+          "change": "added",
+          "plan": {
+            "steps": [2]
+          },
+          "summary": "drizzle-kit's schema snapshot after `0002_auth_flow`."
+        },
+        {
+          "path": "packages/db/drizzle/meta/0003_snapshot.json",
+          "change": "added",
+          "plan": {
+            "steps": [13]
+          },
+          "summary": "drizzle-kit's schema snapshot after `0003_drop_oauth_consents`."
+        },
+        {
+          "path": "packages/db/drizzle/meta/_journal.json",
+          "change": "changed",
+          "plan": {
+            "steps": [2, 13]
+          },
+          "summary": "Records the `0002_auth_flow` and `0003_drop_oauth_consents` migrations."
+        },
+        {
+          "path": "packages/auth/package.json",
+          "change": "added",
+          "plan": {
+            "steps": [1, 11],
+            "decisions": [1, 2, 3, 4, 5],
+            "changes": [1, 4, 10]
+          },
+          "summary": "The `@live-show-tracker/auth` workspace: build, typecheck (src, test, scripts), test, `dev`, `start` and `try-flow` scripts, the last three loading the root `.env` with `node --env-file-if-exists=../../.env`; dependencies on Hono, `@hono/node-server`, `openid-client`, undici, zod, ipaddr.js, `drizzle-orm` and the db package. The entry exports only `src/index.ts`."
+        },
+        {
+          "path": "packages/db/package.json",
+          "change": "changed",
+          "summary": "Adds a `dev` script (`tsc --watch`), which the root `npm run dev` runs as `db:dev` beside `auth:dev`."
+        },
+        {
+          "path": "packages/auth/tsconfig.json",
+          "change": "added",
+          "plan": {
+            "steps": [1],
+            "decisions": [5]
+          },
+          "summary": "Package build config, with `erasableSyntaxOnly` and `verbatimModuleSyntax` so `auth:dev` can run `src/` under Node's type stripping."
+        },
+        {
+          "path": "packages/auth/test/tsconfig.json",
+          "change": "added",
+          "plan": {
+            "steps": [1]
+          },
+          "summary": "Type-checks the tests with the sources."
+        },
+        {
+          "path": "packages/auth/scripts/tsconfig.json",
+          "change": "added",
+          "plan": {
+            "steps": [1, 11]
+          },
+          "summary": "Type-checks the manual-flow script before it runs."
+        },
+        {
+          "path": "packages/auth/vitest.config.ts",
+          "change": "added",
+          "plan": {
+            "steps": [1]
+          },
+          "summary": "Vitest config; tests build their own app and in-memory databases."
+        },
+        {
+          "path": "package.json",
+          "change": "changed",
+          "plan": {
+            "steps": [1],
+            "decisions": [4, 5]
+          },
+          "summary": "Adds `packages/auth` to the workspaces (after `packages/db`), the `auth:dev` and `auth:start` scripts, and raises `engines.node` to `>=22.19` for undici 8."
+        },
+        {
+          "path": "package-lock.json",
+          "change": "changed",
+          "plan": {
+            "steps": [1],
+            "changes": [1]
+          },
+          "summary": "Locks the auth package's new dependencies."
+        },
+        {
+          "path": ".env.example",
+          "change": "changed",
+          "plan": {
+            "steps": [11],
+            "decisions": [7],
+            "changes": [7, 8, 10]
+          },
+          "summary": "Documents the auth variables, all required: issuer (whose port the service listens on, and which introspecting services read too), resources, the Google OAuth client, and the introspection caller's ID and secret. Local values use the project's ports: 7469 for auth, 7471 for the MCP resource."
+        }
+      ]
+    },
+    {
+      "title": "Tests",
+      "files": [
+        {
+          "path": "packages/auth/test/helpers/database.ts",
+          "change": "added",
+          "plan": {
+            "steps": [5],
+            "changes": [10]
+          },
+          "summary": "In-memory migrated databases and `emptyAuthTables` (truncates users and the auth tables between tests), typed with `DatabaseClient`."
+        },
+        {
+          "path": "packages/auth/test/helpers/deps.ts",
+          "change": "added",
+          "plan": {
+            "steps": [5],
+            "decisions": [6],
+            "changes": [2, 8, 10]
+          },
+          "summary": "`testDeps()`: test config, `TestClock` (moves only when told), `FakeDocuments` (metadata documents by URL, counting fetches) and `FakeSignInProvider` as `signIn`."
+        },
+        {
+          "path": "packages/auth/test/helpers/fake-sign-in-provider.ts",
+          "change": "added",
+          "plan": {
+            "steps": [5],
+            "decisions": [2],
+            "changes": [2, 10]
+          },
+          "summary": "`FakeSignInProvider`, the stubbed Google: records the secrets it was given, reports a chosen identity, and still checks `state` and code."
+        },
+        {
+          "path": "packages/auth/test/helpers/flow.ts",
+          "change": "added",
+          "plan": {
+            "steps": [5, 7, 8],
+            "changes": [2, 10]
+          },
+          "summary": "Drives the flow through `app.request()`: a cookie-keeping `Browser`, PKCE pairs, DCR registration, authorize-to-code, token, introspection and revocation requests."
+        },
+        {
+          "path": "packages/auth/test/config.test.ts",
+          "change": "added",
+          "plan": {
+            "steps": [3],
+            "decisions": [7],
+            "changes": [7, 8, 10]
+          },
+          "summary": "`loadAuthConfig`: canonical forms; the listen port taken from the issuer, with 80/443 when it names none; every missing variable (all six required) named at once; plain-http issuer, issuer with a path and resource with a fragment refused. `loadIntrospectionConfig` needs only its three variables."
+        },
+        {
+          "path": "packages/auth/test/oauth-primitives.test.ts",
+          "change": "added",
+          "plan": {
+            "steps": [3]
+          },
+          "summary": "Unknown scopes dropped and none meaning both; PKCE S256; resource default, canonical match and `invalid_target`; `iss` and `state` on client redirects."
+        },
+        {
+          "path": "packages/auth/test/safe-fetch.test.ts",
+          "change": "added",
+          "plan": {
+            "steps": [4],
+            "decisions": [4, 13]
+          },
+          "summary": "The address filter (private, loopback, link-local, unique-local, CGNAT, IPv4-mapped), lookups refusing private and mixed answers, IP literals and `http:` refused, `localhost` refused through the real undici connection, redirects unfollowed, size cap."
+        },
+        {
+          "path": "packages/auth/test/metadata-document.test.ts",
+          "change": "added",
+          "plan": {
+            "steps": [4],
+            "decisions": [12, 13]
+          },
+          "summary": "Document validation refusals (`client_id` mismatch, own issuer, auth methods, secrets, redirect URIs, grant types, non-JSON, non-200), and storage: created on first fetch, reused under an hour, refetched after, nothing stored on failure."
+        },
+        {
+          "path": "packages/auth/test/registration.test.ts",
+          "change": "added",
+          "plan": {
+            "steps": [4],
+            "decisions": [14],
+            "changes": [10]
+          },
+          "summary": "DCR: public and confidential registrations (secret returned once, only its hash stored) and each refusal."
+        },
+        {
+          "path": "packages/auth/test/authorize.test.ts",
+          "change": "added",
+          "plan": {
+            "steps": [6],
+            "decisions": [16, 17, 19],
+            "changes": [10]
+          },
+          "summary": "Error pages for unknown clients, unregistered redirect URIs, invalid metadata documents and repeated parameters; error redirects with `state` and `iss`; the cookie, a callback from another browser, request expiry, unverified email, Google cancel, and success for both client kinds."
+        },
+        {
+          "path": "packages/auth/test/consent.test.ts",
+          "change": "added",
+          "plan": {
+            "steps": [6, 13],
+            "decisions": [18],
+            "changes": [6, 9, 10]
+          },
+          "summary": "Page shown with its security headers (`form-action` allowing the client's origin) and host; shown again on a repeat; reconnecting with write unticked gives the new grant read only; read-only grant; deny; a post without the cookie refused, on a page allowing `'self'` only; `formActionSource` for origins, `[::1]` and hosts CSP would misread."
+        },
+        {
+          "path": "packages/auth/test/users.test.ts",
+          "change": "added",
+          "plan": {
+            "steps": [6],
+            "decisions": [17],
+            "changes": [10]
+          },
+          "summary": "Existing email reused (case-insensitive), one row for a new email, and both username rules."
+        },
+        {
+          "path": "packages/auth/test/token.test.ts",
+          "change": "added",
+          "plan": {
+            "steps": [7],
+            "decisions": [20],
+            "changes": [3, 10]
+          },
+          "summary": "Tokens for DCR and metadata document clients; Basic and post clients limited to their own method; refusals for verifier, expiry, another client, redirect URI, resource and grant type; reuse revoking the grant; failed attempts not spending the code."
+        },
+        {
+          "path": "packages/auth/test/refresh.test.ts",
+          "change": "added",
+          "plan": {
+            "steps": [7],
+            "decisions": [11],
+            "changes": [10]
+          },
+          "summary": "Public rotation and reuse revoking the chain; confidential tokens kept with sliding expiry; expired, revoked, other-client and over-broad refreshes refused; narrower scope for one access token."
+        },
+        {
+          "path": "packages/auth/test/revoke.test.ts",
+          "change": "added",
+          "plan": {
+            "steps": [8],
+            "decisions": [21],
+            "changes": [10]
+          },
+          "summary": "Access token revoked alone, refresh token revoking its grant's access tokens, other clients unable to revoke (still 200), unknown tokens 200, unauthenticated callers refused."
+        },
+        {
+          "path": "packages/auth/test/introspect.test.ts",
+          "change": "added",
+          "plan": {
+            "steps": [8],
+            "decisions": [22],
+            "changes": [10]
+          },
+          "summary": "The active answer's fields; expired, revoked-grant, unknown, malformed and refresh tokens inactive; callers without the right credentials refused."
+        },
+        {
+          "path": "packages/auth/test/metadata.test.ts",
+          "change": "added",
+          "plan": {
+            "steps": [8],
+            "decisions": [24],
+            "changes": [10]
+          },
+          "summary": "The whole metadata document, and 404 for OpenID discovery."
+        },
+        {
+          "path": "packages/auth/test/introspect-access-token.test.ts",
+          "change": "added",
+          "plan": {
+            "steps": [9],
+            "decisions": [23],
+            "changes": [10]
+          },
+          "summary": "The exported helper against the app, with an `IntrospectionConfig`: active, wrong resource, inactive, refused credentials and an unreachable service."
+        },
+        {
+          "path": "packages/auth/test/clean-stale-auth-data.test.ts",
+          "change": "added",
+          "plan": {
+            "steps": [10],
+            "decisions": [25],
+            "changes": [10]
+          },
+          "summary": "`cleanStaleAuthDataFromDatabase`, each rule at its boundary: unused and idle DCR clients, clients with live tokens and metadata document clients kept, requests, spent codes a day past expiry, tokens, rotated refresh tokens, empty grants."
+        },
+        {
+          "path": "packages/auth/test/plain-text.test.ts",
+          "change": "added",
+          "plan": {
+            "steps": [12],
+            "decisions": [8],
+            "changes": [2, 10]
+          },
+          "summary": "After registration, a pending request, an exchange and a refresh, no secret or piece of one appears anywhere in the auth tables."
+        },
+        {
+          "path": "packages/db/test/constraints.test.ts",
+          "change": "changed",
+          "plan": {
+            "steps": [2],
+            "changes": [10]
+          },
+          "summary": "Adds a test that deleting a user or an OAuth client removes its grants, codes, tokens and requests, and nothing else. Uses `DatabaseClient`."
+        },
+        {
+          "path": "packages/db/test/helpers/database.ts",
+          "change": "changed",
+          "plan": {
+            "changes": [10]
+          },
+          "summary": "Uses the exported `DatabaseClient` instead of its own `Client` alias."
+        },
+        {
+          "path": "packages/db/test/helpers/seed.ts",
+          "change": "changed",
+          "plan": {
+            "changes": [10]
+          },
+          "summary": "Uses `DatabaseClient`."
+        }
+      ]
+    },
+    {
+      "title": "Scripts, docs and specs",
+      "files": [
+        {
+          "path": "packages/auth/scripts/try-flow.ts",
+          "change": "added",
+          "plan": {
+            "steps": [11],
+            "changes": [4, 8, 10]
+          },
+          "summary": "The manual check: plays a chat host against the running service with real Google sign-in (DCR, PKCE, `state` and `iss` checks), then prints what `introspectAccessToken` says about the token. Reads the issuer and resource with `loadAuthConfig()` and the introspection config with `loadIntrospectionConfig()`, as the API will; its npm script loads the root `.env`."
+        },
+        {
+          "path": ".claude/rules/auth.md",
+          "change": "added",
+          "plan": {
+            "steps": [11],
+            "changes": [9, 10]
+          },
+          "summary": "Rules for `packages/auth`: its shape (route table, handlers reading `deps` from the context, the sign-in provider, BACKLOG-001), the safety rules (secrets, clock, redirects, client URLs, chains, pages, including `formRedirectsTo` for a form answer that leaves this server), how its tests work, and running it."
+        },
+        {
+          "path": ".claude/rules/db.md",
+          "change": "changed",
+          "plan": {
+            "steps": [11],
+            "changes": [10]
+          },
+          "summary": "New section on the auth tables: owned by the auth service, secrets hashed, cascading deletes, `created_at`. Query code uses `DatabaseClient`."
+        },
+        {
+          "path": "README.md",
+          "change": "changed",
+          "plan": {
+            "steps": [11],
+            "changes": [8, 10]
+          },
+          "summary": "The auth service in the diagram and package list (the web app entry no longer claims auth), and a \"Running the auth service\" section: Google OAuth client, `.env`, `auth:dev`, `try-flow`, and the PGlite one-process note. Local URLs use port 7469. Backlog items get IDs; BACKLOG-001 (the `apps/`/`packages/` split) now splits the auth workspace in two, its introspection client becoming a library package."
+        },
+        {
+          "path": "CLAUDE.md",
+          "change": "changed",
+          "plan": {
+            "steps": [11],
+            "changes": [8, 10]
+          },
+          "summary": "Current phase is now data and auth with two workspaces; adds the `auth:dev` / `auth:start` commands; Node ≥ 22.19. Adds the local port plan (7469 auth, 7470 API, 7471 MCP, 7472 web app). Conventions: names favour clarity, lookup helpers are `find<Type>By<Field>`, config loaders have no fallbacks, and Node entry points load the root `.env` from their npm script."
+        },
+        {
+          "path": "specs/002-auth-flow/SPEC.md",
+          "change": "added",
+          "plan": {
+            "changes": [5, 6, 10]
+          },
+          "summary": "The approved spec. Since approval it gained `created_at` on every table (Changes 5), dropped remembered consent (Changes 6), and names `introspectAccessToken(token, resource, config)` with `loadIntrospectionConfig()` (Changes 10)."
+        },
+        {
+          "path": "specs/002-auth-flow/PLAN.md",
+          "change": "added",
+          "plan": {
+            "steps": [12],
+            "changes": [8, 9, 10]
+          },
+          "summary": "The plan, with how each acceptance criterion was verified and the Changes found while building. Step 13 (no remembered consent) is done; step 14 (`created_at` on every table) is still to do. Changes item 10 records the first review pass."
+        },
+        {
+          "path": "specs/002-auth-flow/CHANGELOG.json",
+          "change": "added",
+          "plan": {
+            "steps": [12]
+          },
+          "summary": "This file."
+        }
+      ]
+    }
+  ]
+}

@@ -12,17 +12,23 @@ import {
   artistGenres,
   artists,
   genres,
+  oauthAccessTokens,
+  oauthAuthorizationCodes,
+  oauthAuthorizationRequests,
+  oauthClients,
+  oauthGrants,
+  oauthRefreshTokens,
   showAudience,
   shows,
   users,
   venues,
   type Database,
+  type DatabaseClient,
 } from "../src/index.ts";
 import {
   expectPgError,
   openTestDatabase,
   PgError,
-  type Client,
 } from "./helpers/database.ts";
 import { resetAndSeed, type Seed } from "./helpers/seed.ts";
 
@@ -31,7 +37,7 @@ import { resetAndSeed, type Seed } from "./helpers/seed.ts";
 // acts constraint, and what each foreign key does on delete.
 
 let database: Database;
-let client: Client;
+let client: DatabaseClient;
 let seed: Seed;
 
 beforeAll(async () => {
@@ -102,6 +108,88 @@ describe("deletes", () => {
         .from(artistGenres)
         .where(eq(artistGenres.artistId, unbooked.id)),
     ).toEqual([]);
+  });
+
+  test("a user or an OAuth client takes its auth rows with it", async () => {
+    const insertClient = async (clientId: string) => {
+      const [row] = await client
+        .insert(oauthClients)
+        .values({
+          clientId,
+          kind: "dynamic",
+          redirectUris: ["https://host.example/callback"],
+          tokenEndpointAuthMethod: "none",
+        })
+        .returning();
+      return row!;
+    };
+    // One chain per (user, client): a grant with a code and both tokens, and an
+    // authorization request.
+    const insertChain = async (userId: number, oauthClientId: number) => {
+      const [grant] = await client
+        .insert(oauthGrants)
+        .values({
+          clientId: oauthClientId,
+          userId,
+          resource: "https://api.example/mcp",
+          scopes: ["shows:read"],
+        })
+        .returning();
+      const later = new Date(Date.now() + 60_000);
+      const hash = `${userId}-${oauthClientId}`;
+      await client.insert(oauthAuthorizationCodes).values({
+        codeHash: hash,
+        grantId: grant!.id,
+        redirectUri: "https://host.example/callback",
+        codeChallenge: "challenge",
+        expiresAt: later,
+      });
+      await client.insert(oauthAccessTokens).values({
+        tokenHash: hash,
+        grantId: grant!.id,
+        scopes: ["shows:read"],
+        expiresAt: later,
+      });
+      await client
+        .insert(oauthRefreshTokens)
+        .values({ tokenHash: hash, grantId: grant!.id, expiresAt: later });
+      await client.insert(oauthAuthorizationRequests).values({
+        handleHash: hash,
+        clientId: oauthClientId,
+        redirectUri: "https://host.example/callback",
+        codeChallenge: "challenge",
+        resource: "https://api.example/mcp",
+        scopes: ["shows:read"],
+        googleCodeVerifier: "verifier",
+        googleNonce: "nonce",
+        userId,
+        expiresAt: later,
+      });
+    };
+    const kept = await insertClient("kept");
+    const removed = await insertClient("removed");
+    const { alice, bob } = seed.users;
+    await insertChain(alice.id, kept.id);
+    await insertChain(bob.id, kept.id);
+    await insertChain(bob.id, removed.id);
+
+    await client.delete(users).where(eq(users.id, alice.id));
+    await client.delete(oauthClients).where(eq(oauthClients.id, removed.id));
+
+    // Only Bob's chain with the kept client survives, in every auth table.
+    const survivor = `${bob.id}-${kept.id}`;
+    for (const [table, hashColumn] of [
+      [oauthAuthorizationCodes, oauthAuthorizationCodes.codeHash],
+      [oauthAccessTokens, oauthAccessTokens.tokenHash],
+      [oauthRefreshTokens, oauthRefreshTokens.tokenHash],
+      [oauthAuthorizationRequests, oauthAuthorizationRequests.handleHash],
+    ] as const) {
+      const rows = await client.select({ hash: hashColumn }).from(table);
+      expect(rows).toEqual([{ hash: survivor }]);
+    }
+    expect(await client.select().from(oauthGrants)).toEqual([
+      expect.objectContaining({ userId: bob.id, clientId: kept.id }),
+    ]);
   });
 
   test.each([

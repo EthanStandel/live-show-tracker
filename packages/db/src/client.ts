@@ -20,9 +20,11 @@ export type DatabaseOptions = {
   password?: string;
 };
 
+/** The Drizzle client. Query code only ever sees this, whichever driver is live. */
+export type DatabaseClient = PgDatabase<PgQueryResultHKT, typeof schema>;
+
 export type Database = {
-  /** The Drizzle client. Query code only ever sees this, whichever driver is live. */
-  client: PgDatabase<PgQueryResultHKT, typeof schema>;
+  client: DatabaseClient;
   close: () => Promise<void>;
   /** Apply the migrations in ./drizzle that this database has not had yet. */
   migrate: () => Promise<void>;

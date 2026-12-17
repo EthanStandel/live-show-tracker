@@ -9,6 +9,14 @@ import type {
   artistGenres,
   artists,
   genres,
+  oauthAccessTokens,
+  oauthAuthorizationCodes,
+  oauthAuthorizationRequests,
+  oauthClientAuthMethod,
+  oauthClientKind,
+  oauthClients,
+  oauthGrants,
+  oauthRefreshTokens,
   showAudience,
   shows,
   users,
@@ -44,3 +52,35 @@ export type NewAct = typeof acts.$inferInsert;
 /** One user in one show's audience (`show_audience`). */
 export type ShowAudienceMember = typeof showAudience.$inferSelect;
 export type NewShowAudienceMember = typeof showAudience.$inferInsert;
+
+// Auth tables: written only by @live-show-tracker/auth.
+
+/** `"metadata_document" | "dynamic"` */
+export type OAuthClientKind = (typeof oauthClientKind.enumValues)[number];
+
+/** `"none" | "client_secret_basic" | "client_secret_post"` */
+export type OAuthClientAuthMethod =
+  (typeof oauthClientAuthMethod.enumValues)[number];
+
+export type OAuthClient = typeof oauthClients.$inferSelect;
+export type NewOAuthClient = typeof oauthClients.$inferInsert;
+
+/** An authorization in progress, between `/authorize` and its code. */
+export type OAuthAuthorizationRequest =
+  typeof oauthAuthorizationRequests.$inferSelect;
+export type NewOAuthAuthorizationRequest =
+  typeof oauthAuthorizationRequests.$inferInsert;
+
+export type OAuthGrant = typeof oauthGrants.$inferSelect;
+export type NewOAuthGrant = typeof oauthGrants.$inferInsert;
+
+export type OAuthAuthorizationCode =
+  typeof oauthAuthorizationCodes.$inferSelect;
+export type NewOAuthAuthorizationCode =
+  typeof oauthAuthorizationCodes.$inferInsert;
+
+export type OAuthAccessToken = typeof oauthAccessTokens.$inferSelect;
+export type NewOAuthAccessToken = typeof oauthAccessTokens.$inferInsert;
+
+export type OAuthRefreshToken = typeof oauthRefreshTokens.$inferSelect;
+export type NewOAuthRefreshToken = typeof oauthRefreshTokens.$inferInsert;

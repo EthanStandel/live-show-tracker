@@ -7,8 +7,9 @@ import {
   shows,
   users,
   venues,
+  type DatabaseClient,
 } from "../../src/index.ts";
-import { emptyTables, type Client } from "./database.ts";
+import { emptyTables } from "./database.ts";
 
 /**
  * A small, fixed data set for tests: two users, two venues, three genres, three artists
@@ -19,7 +20,7 @@ import { emptyTables, type Client } from "./database.ts";
  *   Bob in the audience.
  * - Comedy show at the Comedy Cellar, no door time: Sam Rivera headlining; Alice only.
  */
-export async function resetAndSeed(client: Client) {
+export async function resetAndSeed(client: DatabaseClient) {
   await emptyTables(client);
 
   const [alice, bob] = await client

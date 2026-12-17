@@ -1,10 +1,12 @@
 import { getTableName, is, sql, type SQL } from "drizzle-orm";
 import { PgTable } from "drizzle-orm/pg-core";
 import { expect } from "vitest";
-import { createDatabaseConnection, type Database } from "../../src/index.ts";
+import {
+  createDatabaseConnection,
+  type Database,
+  type DatabaseClient,
+} from "../../src/index.ts";
 import * as schema from "../../src/schema.ts";
-
-export type Client = Database["client"];
 
 /** Every table in the schema, found from its exports so a new table is never missed. */
 export const tables = (Object.values(schema) as unknown[]).filter(
@@ -19,7 +21,7 @@ export async function openTestDatabase(): Promise<Database> {
 }
 
 /** Delete every row and restart every id sequence. */
-export async function emptyTables(client: Client): Promise<void> {
+export async function emptyTables(client: DatabaseClient): Promise<void> {
   const names = sql.join(
     tables.map((table) => sql.identifier(getTableName(table))),
     sql`, `,
@@ -29,7 +31,7 @@ export async function emptyTables(client: Client): Promise<void> {
 
 /** Run raw SQL and return its rows (the shape is the same over both drivers). */
 export async function selectRows<Row>(
-  client: Client,
+  client: DatabaseClient,
   query: SQL,
 ): Promise<Row[]> {
   const result = (await client.execute(query)) as { rows: Row[] };

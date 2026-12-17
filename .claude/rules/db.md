@@ -27,7 +27,7 @@ package never loads it itself), or passes a URL and options to ignore the enviro
 
 PGlite is real Postgres compiled to WASM, running inside the Node process: no server to
 install, and the same SQL, migrations and constraint behavior as production. Query code
-uses `Database["client"]` (`PgDatabase` over either driver) and must not depend on which
+uses `DatabaseClient` (`PgDatabase` over either driver) and must not depend on which
 driver is live; `createDatabaseConnection()` hides the driver-specific migrator and
 close.
 
@@ -54,6 +54,17 @@ running `db:migrate`/`db:studio` on the same `pgdata/`.
   genre still referenced is refused (`restrict`, Postgres error 23001).
 - Times are `timestamp with time zone`, read as `Date`.
 - Index foreign keys the API looks up in reverse; Postgres doesn't do it automatically.
+
+## Auth tables (spec 002)
+
+- The `oauth_*` tables (clients, authorization requests, grants, codes, access and
+  refresh tokens) belong to the auth service, `packages/auth`: only it
+  writes them. Its tokens, codes, client secrets and request handles are stored as
+  SHA-256 hashes, never in plain text.
+- Every foreign key on them cascades: deleting a user or an OAuth client deletes its
+  auth rows (tested in `test/constraints.test.ts`).
+- They carry `created_at` (`createdAt()` in `columns.ts`), which the auth service's
+  cleanup reads.
 
 ## Workflow for a schema change
 
