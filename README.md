@@ -14,16 +14,19 @@ including interactive views in the chat itself.
 flowchart TD
   hosts["Chat hosts<br/>Claude, ChatGPT, Gemini"]
   google["Google sign-in"]
-  auth["@live-show-tracker/auth<br/>OAuth server: sign-in, consent, tokens"]
+  auth["services/auth<br/>OAuth server: sign-in, consent, tokens"]
   web["Web app<br/>sign in with Google"]
   mcp["MCP server + agents<br/>tools and in-chat UI"]
-  db["@live-show-tracker/db<br/>schema, model types, migrations"]
+  authlib["packages/auth<br/>introspection client, scopes"]
+  db["packages/db<br/>schema, model types, migrations"]
   pg[("PostgreSQL")]
 
   hosts -- "connect a user (OAuth)" --> auth
   auth --> google
   hosts --> mcp
-  mcp -- "check each token" --> auth
+  mcp -- "check each token" --> authlib
+  authlib -- "POST /introspect" --> auth
+  auth --> authlib
   web --> db
   mcp --> db
   auth --> db
@@ -35,12 +38,20 @@ flowchart TD
 
 Dashed boxes are planned and haven't been built yet.
 
-- **Database** (`packages/db`): the data model for users, venues, artists, genres and
-  shows, written with [Drizzle ORM](https://orm.drizzle.team) for PostgreSQL. Exports the TypeScript model types and Drizzle client.
-- **Auth service** (`packages/auth`, [spec 002](specs/002-auth-flow/SPEC.md)): the
-  OAuth 2.1 authorization server chat hosts connect through. A user signs in with
-  Google and approves the host; the host gets opaque access and refresh tokens, and
-  the MCP server checks each access token with `introspectAccessToken()`.
+Workspaces are split into **packages** (`packages/`, libraries that other workspaces
+import) and **services** (`services/`, things that run). Each has a README with its
+rules and layout.
+
+- **Database** ([`packages/db`](packages/db/README.md)): the data model for users,
+  venues, artists, genres and shows, written with [Drizzle ORM](https://orm.drizzle.team)
+  for PostgreSQL. Exports the TypeScript model types and Drizzle client.
+- **Auth package** ([`packages/auth`](packages/auth/README.md)): what services share
+  about auth. The MCP server will check each access token with
+  `introspectAccessToken()`; scopes, resource URLs and config parsing live here too, so
+  the auth service and its callers agree.
+- **Auth service** ([`services/auth`](services/auth/README.md)): the OAuth 2.1
+  authorization server chat hosts connect through. A user signs in with Google and
+  approves the host; the host gets opaque access and refresh tokens.
 - **Web app** (planned): see and edit your shows in a browser, signing in with Google.
 - **MCP server and agents** (planned): let AI agents read and change the data on a user's
   behalf, under the same ownership rules, and render interactive views inside chat hosts
@@ -48,10 +59,10 @@ Dashed boxes are planned and haven't been built yet.
 
 ## Roadmap
 
-Intended features, grouped into milestones in rough order. Each milestone becomes one or
-more specs in `specs/` when work starts, and items get checked off as they ship.
+Intended features, grouped into milestones in rough order. Items get checked off as
+they ship.
 
-### 1. Data model _(in progress: [001](specs/001-db-model/SPEC.md))_
+### 1. Data model _(in progress)_
 
 - [x] Tables for users, venues, artists, genres and shows, with foreign keys and join
       tables for many-to-many relations
@@ -112,14 +123,14 @@ Repo and tooling work, not tied to a milestone.
 
 Each item has an ID, so code and specs can point at it.
 
-- [ ] **BACKLOG-001.** Split the workspaces into `apps/` (things that run: the auth
-      service now, then the API, MCP server and web app) and `packages/` (libraries
-      they import: `db`). Plain npm workspaces, no Turborepo. `auth` itself splits in
-      two: the service moves to `apps/auth`, and the introspection client the API/MCP
-      server imports (`introspectAccessToken`, `loadIntrospectionConfig`, the scopes:
-      today `packages/auth/src/index.ts`) becomes a library package of its own under
-      `packages/`, since an app shouldn't import from another app. `db` and its
-      default `pgdata/` stay in `packages/db`.
+- [x] **BACKLOG-001.** Split the workspaces into `services/` (things that run: the
+      auth service now, then the API, MCP server and web app) and `packages/`
+      (libraries they import: `db`, and `auth`, the introspection client and shared
+      auth vocabulary). Plain npm workspaces, no Turborepo.
+- [ ] **BACKLOG-002.** `created_at` on the catalog tables (`users`, `venues`,
+      `artists`, `genres`, `artist_genres`, `shows`, `acts`, `show_audience`), as the
+      `oauth_*` tables already have it: `createdAt()` from `columns.ts`, in a new
+      migration, plus a schema-derived test that every table has it.
 
 ## Getting started
 
@@ -135,22 +146,9 @@ npm run dev            # every app in watch mode, in parallel (the auth service 
 
 ### Running the auth service
 
-The auth service needs a Google OAuth client and a secret for its own callers:
-
-1. In the [Google Cloud console](https://console.cloud.google.com/apis/credentials),
-   create an OAuth client ID of type **Web application**, with
-   `http://localhost:7469/callback/google` (your `AUTH_ISSUER_URL` +
-   `/callback/google`) as an authorized redirect URI. The consent screen needs the
-   `openid`, `email` and `profile` scopes only.
-2. Copy `.env.example` to `.env` and fill in `GOOGLE_CLIENT_ID`,
-   `GOOGLE_CLIENT_SECRET` and `AUTH_INTROSPECTION_SECRET` (any long random string,
-   e.g. `openssl rand -base64 32`).
-3. `npm run auth:dev` starts it on http://localhost:7469 (or `npm run dev`, which also
-   rebuilds `packages/db` on change). Chat hosts discover it at
-   `/.well-known/oauth-authorization-server`.
-4. `npm run try-flow -w @live-show-tracker/auth` plays a chat host against it: open
-   the URL it prints, sign in with Google, approve, and it prints the user the token
-   belongs to.
+The auth service needs a Google OAuth client and a secret for its own callers: see
+[`services/auth/README.md`](services/auth/README.md#running-it). Once `.env` is filled
+in, `npm run auth-service:dev` starts it on http://localhost:7469.
 
 With the default local database, stop the auth service before `npm run db:migrate` or
 `npm run db:studio`: a PGlite folder can be open in one process at a time.
@@ -172,4 +170,7 @@ For a PostgreSQL server, the username and password should be defined in
 
 ## How work happens
 
-Development is spec-driven. Scaffold new specs with `/new-spec {name}`. Specs are otherwise entirely human written. The spec is discussed, turned into an implementation plan (`PLAN.md` in the same folder), and then built from that plan.
+The code is the spec: there are no separate spec or plan documents. Comments in the
+code explain the decisions that aren't obvious from it, and each workspace's README
+holds its rules. To be walked through a change and write it yourself, use the
+`/guideme` skill (`.claude/skills/guideme`).

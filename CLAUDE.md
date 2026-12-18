@@ -22,49 +22,34 @@ say so, since that file now has unreviewed changes again.
 
 When asked, write commit commands or messages for the user to run; don't run them.
 
-**Current phase: data and auth.** The repo has two workspaces: `packages/db` (schema,
-models, client) and `packages/auth` (the OAuth authorization server for chat hosts,
-spec 002). The MCP server and UI widgets were removed on purpose and will be rebuilt on
-top of them later; work one piece at a time and don't scaffold them again unless asked.
+**Current phase: data and auth.** The repo separates **packages** (`packages/`:
+libraries other workspaces import, built to `dist/`) from **services** (`services/`:
+things that run). Today: `packages/db` (schema, models, client), `packages/auth` (what
+services share about auth: token introspection, scopes, config parsing) and
+`services/auth` (the OAuth authorization server for chat hosts, which imports both).
+A service may import packages, never another service. The MCP server and UI widgets
+were removed on purpose and will be rebuilt on top of them later; work one piece at a
+time and don't scaffold them again unless asked.
 
-## Development process (spec-driven)
+## The code is the spec
 
-Each task lives in its own folder, `specs/NNN-<name>/` (three-digit ID in order, then a
-kebab-case name, e.g. `specs/001-db-model/`). SPEC.md frontmatter carries the same `id`
-and `name`. Work happens in this order:
+There are no separate spec or plan documents. What the code does, and why, lives in
+the code itself: comments explain the non-obvious decisions (a standard followed, a
+host's quirk, an option rejected), and each workspace's `README.md` holds its rules
+and layout. **Read a workspace's README before changing it.** When a change makes a
+decision someone couldn't recover from the code alone, record it in a comment where it
+applies (or the README, if it spans files), and keep both current. Where a request
+leaves a real gap, ask rather than filling it silently. Repo-wide work not tied to
+current code goes in the root README's backlog.
 
-1. **Draft (Claude).** The user describes the task in chat, as loosely or fully as they
-   like. Claude creates the folder with `/new-spec`, reads the relevant code, and drafts
-   `specs/NNN-<name>/SPEC.md` from that description: goal, requirements, out of scope,
-   acceptance criteria, open questions. Write down what the user asked for; where they
-   left a gap, don't fill it silently: put it under open questions with a
-   recommendation. In chat, say what the draft assumed beyond the user's words.
-2. **Refine (together).** Claude raises questions, gaps, risks and anything that looks
-   wrong, with a recommendation for each; the user decides, in chat or by editing
-   SPEC.md directly. Claude folds each decision into SPEC.md (re-read it first: the user
-   may have edited it), so the spec states what's wanted, not the history of the
-   discussion. Repeat until the user approves the spec; open questions is empty by then.
-   After approval, SPEC.md changes only with the user's agreement.
-3. **Plan (Claude).** Once the spec is approved, Claude writes
-   `specs/NNN-<name>/PLAN.md`: the decisions on _how_ (each with its reason; decisions
-   on _what_ live in SPEC.md), the steps in order as a checklist, the files each step
-   touches, and how each acceptance criterion will be verified. Don't write PLAN.md
-   before approval, and don't start implementing until the user has seen it.
-4. **Build (Claude).** Work from PLAN.md step by step, ticking steps off as they land.
-   If reality forces a change, stop and raise it, then record the change and its reason
-   in PLAN.md (a "Changes" section) rather than silently diverging. If the change alters
-   what's wanted, update SPEC.md to match once the user agrees.
-5. **Done.** Every acceptance criterion in SPEC.md has been checked, and PLAN.md says how.
-
-One task at a time: don't start the next spec's work, or build ahead of the current
-spec, unless asked.
+Tests cover our own decisions, not what Postgres, Drizzle or Hono already guarantee.
 
 ## Commands (from the root)
 
 ```bash
 npm install            # postinstall: migrates a local PGlite DB only if its folder is missing
-npm run build          # tsc → packages/db/dist
-npm run dev            # every root `<name>:dev` script in parallel (db:dev watch build + auth:dev)
+npm run build          # tsc, every workspace in order (packages before services)
+npm run dev            # every root `<name>:dev` script in parallel (package watch builds + the auth service)
 npm run typecheck      # each package's src, test/ and scripts/
 npm run lint           # ESLint (eslint.config.ts) over every .ts file in the repo
 npm run format         # Prettier over the whole repo (format:check to only report)
@@ -72,14 +57,17 @@ npm test               # Vitest, every workspace (npm run test:watch -w <pkg> to
 npm run db:generate    # schema changed → write a new migration into drizzle/
 npm run db:migrate     # apply pending migrations to the database (drizzle-kit)
 npm run db:studio      # browse/edit the database in Drizzle Studio
-npm run auth:dev       # run the auth service from src (watch mode); needs .env values
-npm run auth:start     # run the built auth service (dist)
+npm run auth-service:dev    # run the auth service from src (watch mode); needs .env values
+npm run auth-service:start  # run the built auth service (dist)
 ```
 
 ## Conventions
 
-- npm workspaces: new workspaces go in the root `workspaces` array in build order
-  (dependencies first). A workspace with a long-running dev process (a watch build or
+- npm workspaces: a library goes in `packages/<name>` as `@live-show-tracker/<name>`;
+  a service goes in `services/<name>` as `@live-show-tracker/<name>-service`, with no
+  package exports. New workspaces go in the root `workspaces` array in build order
+  (dependencies first). Root scripts are prefixed by the workspace's short name
+  (`db:*`, `auth:*`, `auth-service:*`). A workspace with a long-running dev process (a watch build or
   a server) gives it a `dev` script and the root a `<name>:dev` script that runs it;
   `npm run dev` starts every root `*:dev` script in parallel with `concurrently`,
   labelled by name, so a new one needs no other wiring.
@@ -90,7 +78,7 @@ npm run auth:start     # run the built auth service (dist)
   every package. A PostToolUse hook in `.claude/settings.json` formats each file Claude
   writes or edits, so files can change right after an edit: re-read before editing the
   same region again. `.prettierignore` holds what must not be formatted (generated
-  files, and the `/new-spec` template, whose `{{PLACEHOLDERS}}` Prettier would break).
+  files).
 - ESM with `NodeNext` resolution. Relative imports name the real file, with its `.ts`
   extension (`./schema.ts`), everywhere: `rewriteRelativeImportExtensions` in
   `tsconfig.base.json` makes `tsc` rewrite them to `.js` in emitted JavaScript, and
@@ -100,7 +88,7 @@ npm run auth:start     # run the built auth service (dist)
   editing TypeScript, run it along with typecheck and tests.
 - **All code is TypeScript**, scripts and tooling included: no `.js`/`.mjs` files.
   Package code compiles with `tsc`. A standalone script (e.g. `packages/db/scripts/`,
-  `.claude/skills/new-spec/`) gets a `tsconfig.json` beside it with `noEmit`,
+  `services/auth/scripts/`) gets a `tsconfig.json` beside it with `noEmit`,
   `erasableSyntaxOnly` and `verbatimModuleSyntax`, and its command type-checks first,
   then runs the `.ts` file with Node's built-in type stripping:
   `tsc -p <dir> && node <dir>/<script>.ts`. Include that `tsc -p` in the package's

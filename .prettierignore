@@ -2,9 +2,6 @@
 package-lock.json
 packages/db/drizzle/
 
-# Has {{PLACEHOLDER}} tokens that Prettier's YAML formatting would rewrite as { { … } }.
-.claude/skills/new-spec/template.md
-
-# Page template with a __DATA__ placeholder inside a JSON script tag, which Prettier
-# would try to parse as JSON; its CSS is kept one rule per line on purpose.
-.claude/skills/review-impl/template.html
+# Third-party skill, kept byte-for-byte as published (its output template has an
+# unclosed code fence that Prettier would "fix").
+.claude/skills/guideme/

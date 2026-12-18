@@ -9,7 +9,8 @@
   },
   "workspaces": [
     "packages/db",
-    "packages/auth"
+    "packages/auth",
+    "services/auth"
   ],
   "scripts": {
     "build": "npm run build --workspaces --if-present",
@@ -25,7 +26,8 @@
     "db:studio": "npm run db:studio -w @live-show-tracker/db",
     "db:dev": "npm run dev -w @live-show-tracker/db",
     "auth:dev": "npm run dev -w @live-show-tracker/auth",
-    "auth:start": "npm run start -w @live-show-tracker/auth",
+    "auth-service:dev": "npm run dev -w @live-show-tracker/auth-service",
+    "auth-service:start": "npm run start -w @live-show-tracker/auth-service",
     "postinstall": "npm run db:migrate:if-missing -w @live-show-tracker/db"
   },
   "devDependencies": {
