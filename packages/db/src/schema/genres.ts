@@ -6,7 +6,11 @@ export const genres = pgTable(
   "genres",
   {
     id: id(),
-    /** Lowercase only, e.g. "post-hardcore", "stand-up comedy". */
+    /**
+     * Lowercase only, e.g. "post-hardcore", "stand-up comedy". Inserting "Rock" fails
+     * rather than being lowercased: normalizing input is the API's job, and the
+     * check keeps artist genres matching exactly.
+     */
     name: text("name").notNull().unique(),
   },
   (table) => [

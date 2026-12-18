@@ -1,11 +1,7 @@
-// BACKLOG-001 (README, Backlog): this file and what `index.ts` exports are a library
-// the API/MCP server imports, not part of the auth service. When the workspaces split
-// into `apps/` and `packages/`, they move out of the auth app into a library package
-// of their own, so the auth workspace splits in two.
 import { z } from "zod";
 import type { IntrospectionConfig } from "./introspection-config.ts";
-import { canonicalResource } from "./oauth/resources.ts";
-import { isScope, sortScopes, type Scope } from "./oauth/scopes.ts";
+import { canonicalResource } from "./resources.ts";
+import { isScope, sortScopes, type Scope } from "./scopes.ts";
 
 /** What an access token lets its bearer do, once checked. */
 export type AccessTokenCheck =
@@ -41,6 +37,7 @@ export class IntrospectionError extends Error {
   override name = "IntrospectionError";
 }
 
+/** The fields of an `IntrospectionResponse` this client relies on; others are ignored. */
 const answerSchema = z.discriminatedUnion("active", [
   z.object({ active: z.literal(false) }),
   z.object({
@@ -55,7 +52,9 @@ const answerSchema = z.discriminatedUnion("active", [
 
 /**
  * Check an access token with the auth service, for the API/MCP server. Every call
- * asks the auth service (no caching), so a revoked token stops working at once.
+ * asks the auth service (no caching), so a revoked token stops working at once. That
+ * is the point of opaque tokens over signed JWTs; add a short cache here only if load
+ * ever calls for it.
  *
  * `resource` is the caller's own URL as registered in the auth service's
  * `AUTH_RESOURCES`; a token issued for any other resource is refused, so a token

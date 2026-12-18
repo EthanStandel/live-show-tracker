@@ -1,6 +1,10 @@
 import { integer, timestamp } from "drizzle-orm/pg-core";
 
-/** Every table's key: an integer identity, assigned by the database. */
+/**
+ * Every table's key, join tables included: an integer identity, assigned by the
+ * database, so the API can address any row the same way. Natural identifiers (a
+ * user's email, a genre's name) are unique columns rather than keys: emails change.
+ */
 export const id = () =>
   integer("id").primaryKey().generatedByDefaultAsIdentity();
 

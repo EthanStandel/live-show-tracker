@@ -15,9 +15,9 @@ export const oauthClientAuthMethod = pgEnum("oauth_client_auth_method", [
 ]);
 
 /**
- * OAuth clients (chat hosts) known to the auth service. Written only by
- * `@live-show-tracker/auth`. `clientId` is the public identifier (the metadata
- * document URL, or a generated ID for DCR); other auth tables point at `id`.
+ * OAuth clients (chat hosts) known to the auth service (`services/auth`), which alone
+ * writes this table. `clientId` is the public identifier (the metadata document URL,
+ * or a generated ID for DCR); other auth tables point at `id`.
  */
 export const oauthClients = pgTable(
   "oauth_clients",

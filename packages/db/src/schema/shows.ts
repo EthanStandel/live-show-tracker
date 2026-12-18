@@ -2,6 +2,11 @@ import { index, integer, pgTable } from "drizzle-orm/pg-core";
 import { id, instant } from "./columns.ts";
 import { venues } from "./venues.ts";
 
+/**
+ * A show at a venue, shared by every user who saw or plans to see it. Times are
+ * instants; the venue's own time zone isn't recorded yet. Nothing checks that doors
+ * open before the show starts: input validation belongs to the API.
+ */
 export const shows = pgTable(
   "shows",
   {
@@ -15,6 +20,7 @@ export const shows = pgTable(
   },
   (table) => [
     index("shows_venue_id_idx").on(table.venueId),
+    // For "upcoming" and "past" lists.
     index("shows_show_time_idx").on(table.showTime),
   ],
 );

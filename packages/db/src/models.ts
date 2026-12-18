@@ -53,7 +53,7 @@ export type NewAct = typeof acts.$inferInsert;
 export type ShowAudienceMember = typeof showAudience.$inferSelect;
 export type NewShowAudienceMember = typeof showAudience.$inferInsert;
 
-// Auth tables: written only by @live-show-tracker/auth.
+// Auth tables: written only by the auth service (services/auth).
 
 /** `"metadata_document" | "dynamic"` */
 export type OAuthClientKind = (typeof oauthClientKind.enumValues)[number];

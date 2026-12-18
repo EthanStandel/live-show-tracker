@@ -3,6 +3,7 @@ import { id } from "./columns.ts";
 
 export const users = pgTable("users", {
   id: id(),
+  /** The auth service stores it lowercased and finds a signing-in user by it. */
   email: text("email").notNull().unique(),
   /** Public-facing name; deliberately not unique. */
   username: text("username").notNull(),

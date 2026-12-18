@@ -1,7 +1,12 @@
 /**
- * `@live-show-tracker/auth`, as other packages use it: checking access tokens. The
- * auth service itself starts from `server.ts`; nothing here imports the server, Hono
- * or the database. BACKLOG-001: this becomes a library package of its own.
+ * `@live-show-tracker/auth`: what services share about auth, with no server code.
+ *
+ * - Resource servers (the future API/MCP server) check access tokens with
+ *   `introspectAccessToken`, configured once by `loadIntrospectionConfig`.
+ * - The auth service (`services/auth`) uses the same scopes, resource rules,
+ *   environment parsing and introspection response type, so both sides agree.
+ *
+ * Nothing here may import Hono, the database or anything else only a server needs.
  */
 export {
   introspectAccessToken,
@@ -10,7 +15,25 @@ export {
   type IntrospectOptions,
 } from "./introspect-access-token.ts";
 export {
+  introspectionEnvShape,
   loadIntrospectionConfig,
+  parseEnv,
+  requiredEnv,
   type IntrospectionConfig,
 } from "./introspection-config.ts";
-export { SCOPES, type Scope } from "./oauth/scopes.ts";
+export type {
+  ActiveIntrospection,
+  InactiveIntrospection,
+  IntrospectionResponse,
+} from "./introspection-response.ts";
+export { isLocalHost } from "./local-host.ts";
+export { canonicalResource } from "./resources.ts";
+export {
+  SCOPES,
+  coversScopes,
+  formatScopes,
+  isScope,
+  requestedScopes,
+  sortScopes,
+  type Scope,
+} from "./scopes.ts";

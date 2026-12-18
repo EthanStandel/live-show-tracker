@@ -3,11 +3,7 @@
   "compilerOptions": {
     "rootDir": "src",
     "outDir": "dist",
-    "types": ["node"],
-    // `npm run auth:dev` runs src/server.ts with Node's type stripping, so only
-    // syntax it can run as-is (no enums, namespaces, parameter properties).
-    "erasableSyntaxOnly": true,
-    "verbatimModuleSyntax": true
+    "types": ["node"]
   },
   "include": ["src"]
 }
