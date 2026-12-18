@@ -1,6 +1,6 @@
 import { index, integer, pgTable, unique } from "drizzle-orm/pg-core";
 import { artists } from "./artists.ts";
-import { id } from "./columns.ts";
+import { createdAt, id } from "./columns.ts";
 import { genres } from "./genres.ts";
 
 /** Join table: an artist's genres. */
@@ -14,6 +14,7 @@ export const artistGenres = pgTable(
     genreId: integer("genre_id")
       .notNull()
       .references(() => genres.id, { onDelete: "restrict" }),
+    createdAt: createdAt(),
   },
   (table) => [
     unique().on(table.artistId, table.genreId),

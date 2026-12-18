@@ -3,7 +3,7 @@ import { loadAuthConfig } from "../src/config.ts";
 
 const complete = {
   AUTH_ISSUER_URL: "http://localhost:7469",
-  AUTH_RESOURCES: "http://localhost:7471/mcp",
+  AUTH_RESOURCES: "http://localhost:7470/mcp",
   GOOGLE_CLIENT_ID: "google-id",
   GOOGLE_CLIENT_SECRET: "google-secret",
   AUTH_INTROSPECTION_CLIENT_ID: "api",

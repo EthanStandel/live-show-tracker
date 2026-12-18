@@ -43,6 +43,35 @@ describe("migrating an empty database", () => {
     expect(rows.map((row) => row.table_name).sort()).toEqual(expected.sort());
   });
 
+  // Our rule, not Drizzle's: every table records when each row was inserted, through
+  // createdAt() in columns.ts (BACKLOG-002).
+  test("gives every table a required created_at that defaults to now()", async () => {
+    const rows = await selectRows<{
+      table_name: string;
+      is_nullable: "YES" | "NO";
+      column_default: string | null;
+    }>(
+      database.client,
+      sql`select table_name, is_nullable, column_default
+          from information_schema.columns
+          where table_schema = 'public' and column_name = 'created_at'`,
+    );
+    const createdAtByTable = Object.fromEntries(
+      rows.map((row) => [
+        row.table_name,
+        { nullable: row.is_nullable === "YES", default: row.column_default },
+      ]),
+    );
+    expect(createdAtByTable).toEqual(
+      Object.fromEntries(
+        tables.map((table) => [
+          getTableConfig(table).name,
+          { nullable: false, default: "now()" },
+        ]),
+      ),
+    );
+  });
+
   test.each(tables.map((table) => [getTableConfig(table).name, table]))(
     "%s matches the schema: columns, nullability, constraints, indexes",
     async (name, table) => {

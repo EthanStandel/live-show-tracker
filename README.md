@@ -5,7 +5,7 @@ plan to see: concerts, stand-up comedy, theatre, anything with a venue and a sta
 
 Users keep that record managed by talking to an AI agent. The agents
 connect to the same data through MCP, so a user can ask Claude, ChatGPT or Gemini to add
-a show, mark one as attended, or list what's coming up, and get the current state back,
+a show, remove one, or list what's coming up, and get the current state back,
 including interactive views in the chat itself.
 
 ## How it fits together
@@ -16,24 +16,26 @@ flowchart TD
   google["Google sign-in"]
   auth["services/auth<br/>OAuth server: sign-in, consent, tokens"]
   web["Web app<br/>sign in with Google"]
-  mcp["MCP server + agents<br/>tools and in-chat UI"]
+  api["API service<br/>MCP tools and in-chat UI for chat hosts,<br/>HTTP endpoints for the web app"]
+  sources["Ticketmaster, setlist.fm<br/>show details"]
   authlib["packages/auth<br/>introspection client, scopes"]
   db["packages/db<br/>schema, model types, migrations"]
   pg[("PostgreSQL")]
 
   hosts -- "connect a user (OAuth)" --> auth
   auth --> google
-  hosts --> mcp
-  mcp -- "check each token" --> authlib
+  hosts --> api
+  web --> api
+  api -- "check each token" --> authlib
+  api -- "look up a show" --> sources
   authlib -- "POST /introspect" --> auth
   auth --> authlib
-  web --> db
-  mcp --> db
+  api --> db
   auth --> db
   db --> pg
 
   classDef planned stroke-dasharray: 5 5
-  class web,mcp planned
+  class web,api,sources planned
 ```
 
 Dashed boxes are planned and haven't been built yet.
@@ -52,30 +54,38 @@ rules and layout.
 - **Auth service** ([`services/auth`](services/auth/README.md)): the OAuth 2.1
   authorization server chat hosts connect through. A user signs in with Google and
   approves the host; the host gets opaque access and refresh tokens.
-- **Web app** (planned): see and edit your shows in a browser, signing in with Google.
-- **MCP server and agents** (planned): let AI agents read and change the data on a user's
-  behalf, under the same ownership rules, and render interactive views inside chat hosts
-  that support them.
+- **API service** (planned): one service with two front doors over the same
+  operations. Chat hosts connect to its MCP endpoint (tools, agents and interactive views
+  in the chat); the web app calls its HTTP endpoints. Ownership is enforced there, once.
+  Show details come from public sources (Ticketmaster, setlist.fm), never from user
+  edits.
+- **Web app** (planned): see your shows in a browser, signing in with Google; its data
+  comes from the API service.
 
 ## Roadmap
 
 Intended features, grouped into milestones in rough order. Items get checked off as
 they ship.
 
-### 1. Data model _(in progress)_
+### 1. Data model
 
 - [x] Tables for users, venues, artists, genres and shows, with foreign keys and join
       tables for many-to-many relations
-- [ ] Track whether a user attended a show or plans to
 - [x] Exported TypeScript model types for the other packages
 - [x] Tests for the database's constraints (e.g. no duplicate genres)
-- [ ] Sample data for local development
 
-### 2. Data access with ownership rules
+### 2. API service
 
-- [ ] One shared set of typed operations (add a show, mark attended, list upcoming…)
-      used by both the web app and the MCP server
-- [ ] Ownership enforced in that layer: a user can only change their own data
+- [ ] One service for both the MCP endpoint (chat hosts) and the HTTP endpoints (web
+      app), over the same operations: list past and upcoming shows, find a show, add
+      it to your record, remove it. No shared operations package: a service can't
+      import another service, so the operations live in the one service that serves
+      them.
+- [ ] Shows come from public sources, not user edits: a user asks for a show and its
+      details are looked up on Ticketmaster (upcoming events, concerts, comedy and
+      theatre) or setlist.fm (past shows, music only; non-commercial use). Users add
+      shows to their record; nobody edits the shared catalog.
+- [ ] Ownership enforced in the service: a user can only change their own record
 - [ ] Tests that prove one user can't read or change another user's private data
 
 ### 3. Sign-in
@@ -86,18 +96,18 @@ they ship.
 ### 4. Web app
 
 - [ ] See past and upcoming shows
-- [ ] Add and edit shows, venues and artists
-- [ ] Mark shows as attended or planned
+- [ ] Find a show and add it to your record, or remove it
 
 ### 5. Hosting
 
 - [ ] Hosted PostgreSQL for staging and production
 - [ ] Migrations applied automatically on deploy
-- [ ] Public HTTPS endpoints for the web app and the MCP server
+- [ ] Public HTTPS endpoints for the web app and the API service
 
-### 6. MCP server
+### 6. MCP endpoint
 
-- [ ] Tools to read and edit shows, venues, artists and attendance
+- [ ] MCP tools over the API service's operations: list your shows, find a show, add
+      or remove it
 - [ ] Sign-in through Google so each agent acts as one user, under the same ownership rules
 - [ ] Connect it to Claude, ChatGPT and Gemini
 
@@ -116,6 +126,8 @@ they ship.
 
 - Letting users share their show history with other users under their public username
 - Venue time zones, so times always show in the venue's local time
+- Shows that neither Ticketmaster nor setlist.fm lists (small local gigs, venues that
+  sell through other ticketing services)
 
 ### Backlog
 
@@ -127,10 +139,14 @@ Each item has an ID, so code and specs can point at it.
       auth service now, then the API, MCP server and web app) and `packages/`
       (libraries they import: `db`, and `auth`, the introspection client and shared
       auth vocabulary). Plain npm workspaces, no Turborepo.
-- [ ] **BACKLOG-002.** `created_at` on the catalog tables (`users`, `venues`,
+- [x] **BACKLOG-002.** `created_at` on the catalog tables (`users`, `venues`,
       `artists`, `genres`, `artist_genres`, `shows`, `acts`, `show_audience`), as the
       `oauth_*` tables already have it: `createdAt()` from `columns.ts`, in a new
       migration, plus a schema-derived test that every table has it.
+- [ ] **BACKLOG-003.** Sample data for the local database. It must attach its shows
+      to the user whose email is set in `.env`, since signing in with Google only
+      shows your own record. Until then, the only fixed data set is the tests' own
+      (`packages/db/test/helpers/seed.ts`), which empties every table first.
 
 ## Getting started
 

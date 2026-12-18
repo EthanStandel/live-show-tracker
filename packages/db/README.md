@@ -54,6 +54,8 @@ running `db:migrate`/`db:studio` on the same `pgdata/`.
 - Deletes: a user or show takes its join rows with it (`cascade`); a venue, artist or
   genre still referenced is refused (`restrict`, Postgres error 23001).
 - Times are `timestamp with time zone`, read as `Date`.
+- Every table has a required `created_at` (`createdAt()` in `columns.ts`), set by the
+  database on insert; `migrations.test.ts` fails for a table without it.
 - Index foreign keys the API looks up in reverse; Postgres doesn't do it automatically.
 
 ## Auth tables
@@ -64,8 +66,7 @@ running `db:migrate`/`db:studio` on the same `pgdata/`.
   never in plain text.
 - Every foreign key on them cascades: deleting a user or an OAuth client deletes its
   auth rows (tested in `test/constraints.test.ts`).
-- They carry `created_at` (`createdAt()` in `columns.ts`), which the auth service's
-  cleanup reads. The catalog tables don't have it yet.
+- The auth service's cleanup reads their `created_at`.
 
 ## Workflow for a schema change
 

@@ -1,5 +1,5 @@
 import { index, integer, pgTable } from "drizzle-orm/pg-core";
-import { id, instant } from "./columns.ts";
+import { createdAt, id, instant } from "./columns.ts";
 import { venues } from "./venues.ts";
 
 /**
@@ -17,6 +17,7 @@ export const shows = pgTable(
     /** When doors open, if known. */
     doorTime: instant("door_time"),
     showTime: instant("show_time").notNull(),
+    createdAt: createdAt(),
   },
   (table) => [
     index("shows_venue_id_idx").on(table.venueId),

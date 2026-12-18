@@ -12,5 +12,9 @@ export const id = () =>
 export const instant = (name: string) =>
   timestamp(name, { withTimezone: true, mode: "date" });
 
-/** When the row was inserted, set by the database. */
+/**
+ * When the row was inserted, set by the database. Every table has it (checked in
+ * `test/migrations.test.ts`). Rows that existed before a table got the column carry
+ * the time of the migration that added it, not their real insert time.
+ */
 export const createdAt = () => instant("created_at").notNull().defaultNow();

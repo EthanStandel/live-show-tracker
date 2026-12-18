@@ -29,6 +29,13 @@
       "when": 1796760930169,
       "tag": "0003_drop_oauth_consents",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797609831999,
+      "tag": "0004_catalog_created_at",
+      "breakpoints": true
     }
   ]
 }

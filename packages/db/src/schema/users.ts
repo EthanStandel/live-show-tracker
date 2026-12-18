@@ -1,5 +1,5 @@
 import { pgTable, text } from "drizzle-orm/pg-core";
-import { id } from "./columns.ts";
+import { createdAt, id } from "./columns.ts";
 
 export const users = pgTable("users", {
   id: id(),
@@ -9,4 +9,5 @@ export const users = pgTable("users", {
   username: text("username").notNull(),
   /** Home address, as free text that a maps search would understand. */
   home: text("home"),
+  createdAt: createdAt(),
 });

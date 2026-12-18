@@ -105,8 +105,9 @@ npm run auth-service:start  # run the built auth service (dist)
   `process.loadEnvFile`. Either way shell variables win; library code only reads
   `process.env`, and only through a config loader.
 - Local ports: each service takes the next port from 7469 ("SHOW" on a phone keypad):
-  7469 auth, 7470 API, 7471 MCP server, 7472 web app. Stop at 7472: 7473 and 7474 are
-  Neo4j's defaults, so a fifth service starts at 7475. A service's URL in
+  7469 auth, 7470 API (one service for both the MCP endpoint and the web app's HTTP
+  endpoints), 7471 web app. 7472 is the last before 7473 and 7474, Neo4j's defaults, so
+  the service after it starts at 7475. A service's URL in
   `.env.example` uses its port.
 - npm 11 reports skipped install scripts (`npm install-scripts ls`): esbuild (via
   drizzle-kit) and fsevents. drizzle-kit works without them; don't approve scripts
@@ -114,3 +115,16 @@ npm run auth-service:start  # run the built auth service (dist)
 
 Before starting the MCP server or in-chat UI, read `docs/mcp-notes.md` (packages and
 APIs researched earlier; re-check versions).
+
+## Answering inline replies
+
+When the user replies to several quoted parts of your last message (blockquotes, often
+split by `<!-- reply -->` markers), answer each one as its own section, in this order:
+
+1. The original text they quoted, as a blockquote.
+2. Their reply to it, quoted and labelled (`**You:**`).
+3. Your answer (`**Me:**`). If the reply asked for an action, describe what you did
+   instead of only reporting the result.
+
+Keep their replies in the order they wrote them. Put anything that isn't about one
+quote (a closing question, a heads-up) after the last section.
