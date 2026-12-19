@@ -198,3 +198,4 @@ The code is the spec: there are no separate spec or plan documents. Comments in 
 code explain the decisions that aren't obvious from it, and each workspace's README
 holds its rules. To be walked through a change and write it yourself, use the
 `/guideme` skill (`.claude/skills/guideme`).
+# live-show-tracker
