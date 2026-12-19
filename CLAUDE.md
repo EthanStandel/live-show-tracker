@@ -25,11 +25,12 @@ When asked, write commit commands or messages for the user to run; don't run the
 **Current phase: data and auth.** The repo separates **packages** (`packages/`:
 libraries other workspaces import, built to `dist/`) from **services** (`services/`:
 things that run). Today: `packages/db` (schema, models, client), `packages/auth` (what
-services share about auth: token introspection, scopes, config parsing) and
-`services/auth` (the OAuth authorization server for chat hosts, which imports both).
-A service may import packages, never another service. The MCP server and UI widgets
-were removed on purpose and will be rebuilt on top of them later; work one piece at a
-time and don't scaffold them again unless asked.
+services share about auth: token introspection, scopes, config parsing),
+`services/auth` (the OAuth authorization server for chat hosts, which imports both)
+and `services/api` (the API service: the MCP endpoint and the web app's HTTP
+endpoints; it checks access tokens, with `/mcp` a 501 placeholder). A service may import
+packages, never another service. The MCP server and UI widgets will be built inside
+`services/api`; work one piece at a time and don't scaffold them ahead of the work.
 
 ## The code is the spec
 
@@ -59,6 +60,8 @@ npm run db:migrate     # apply pending migrations to the database (drizzle-kit)
 npm run db:studio      # browse/edit the database in Drizzle Studio
 npm run auth-service:dev    # run the auth service from src (watch mode); needs .env values
 npm run auth-service:start  # run the built auth service (dist)
+npm run api-service:dev     # run the API service from src (watch mode); needs .env values
+npm run api-service:start   # run the built API service (dist)
 ```
 
 ## Conventions
@@ -67,7 +70,7 @@ npm run auth-service:start  # run the built auth service (dist)
   a service goes in `services/<name>` as `@live-show-tracker/<name>-service`, with no
   package exports. New workspaces go in the root `workspaces` array in build order
   (dependencies first). Root scripts are prefixed by the workspace's short name
-  (`db:*`, `auth:*`, `auth-service:*`). A workspace with a long-running dev process (a watch build or
+  (`db:*`, `auth:*`, `auth-service:*`, `api-service:*`). A workspace with a long-running dev process (a watch build or
   a server) gives it a `dev` script and the root a `<name>:dev` script that runs it;
   `npm run dev` starts every root `*:dev` script in parallel with `concurrently`,
   labelled by name, so a new one needs no other wiring.

@@ -1,7 +1,7 @@
 /**
  * `@live-show-tracker/auth`: what services share about auth, with no server code.
  *
- * - Resource servers (the future API/MCP server) check access tokens with
+ * - Resource servers (the API service) check access tokens with
  *   `introspectAccessToken`, configured once by `loadIntrospectionConfig`.
  * - The auth service (`services/auth`) uses the same scopes, resource rules,
  *   environment parsing and introspection response type, so both sides agree.

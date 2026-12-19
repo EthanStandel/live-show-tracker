@@ -1,7 +1,7 @@
 # `@live-show-tracker/auth`
 
 What every service shares about auth, with no server code in it. The auth service
-(`services/auth`) issues tokens; resource servers (the future API/MCP server) check
+(`services/auth`) issues tokens; resource servers (the API service) check
 them with this package. Both sides import the same scopes, resource rules, environment
 parsing and introspection response type, so they can't drift apart.
 

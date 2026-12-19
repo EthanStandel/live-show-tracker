@@ -10,7 +10,8 @@
   "workspaces": [
     "packages/db",
     "packages/auth",
-    "services/auth"
+    "services/auth",
+    "services/api"
   ],
   "scripts": {
     "build": "npm run build --workspaces --if-present",
@@ -28,6 +29,8 @@
     "auth:dev": "npm run dev -w @live-show-tracker/auth",
     "auth-service:dev": "npm run dev -w @live-show-tracker/auth-service",
     "auth-service:start": "npm run start -w @live-show-tracker/auth-service",
+    "api-service:dev": "npm run dev -w @live-show-tracker/api-service",
+    "api-service:start": "npm run start -w @live-show-tracker/api-service",
     "postinstall": "npm run db:migrate:if-missing -w @live-show-tracker/db"
   },
   "devDependencies": {

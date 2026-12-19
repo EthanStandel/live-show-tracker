@@ -16,7 +16,7 @@ flowchart TD
   google["Google sign-in"]
   auth["services/auth<br/>OAuth server: sign-in, consent, tokens"]
   web["Web app<br/>sign in with Google"]
-  api["API service<br/>MCP tools and in-chat UI for chat hosts,<br/>HTTP endpoints for the web app"]
+  api["services/api<br/>MCP tools and in-chat UI for chat hosts,<br/>HTTP endpoints for the web app"]
   sources["Ticketmaster, setlist.fm<br/>show details"]
   authlib["packages/auth<br/>introspection client, scopes"]
   db["packages/db<br/>schema, model types, migrations"]
@@ -38,7 +38,8 @@ flowchart TD
   class web,api,sources planned
 ```
 
-Dashed boxes are planned and haven't been built yet.
+Dashed boxes are planned and haven't been built yet; `services/api` is started:
+it checks access tokens but has no operations so far.
 
 Workspaces are split into **packages** (`packages/`, libraries that other workspaces
 import) and **services** (`services/`, things that run). Each has a README with its
@@ -48,14 +49,14 @@ rules and layout.
   venues, artists, genres and shows, written with [Drizzle ORM](https://orm.drizzle.team)
   for PostgreSQL. Exports the TypeScript model types and Drizzle client.
 - **Auth package** ([`packages/auth`](packages/auth/README.md)): what services share
-  about auth. The MCP server will check each access token with
+  about auth. The API service checks each access token with
   `introspectAccessToken()`; scopes, resource URLs and config parsing live here too, so
   the auth service and its callers agree.
 - **Auth service** ([`services/auth`](services/auth/README.md)): the OAuth 2.1
   authorization server chat hosts connect through. A user signs in with Google and
   approves the host; the host gets opaque access and refresh tokens.
-- **API service** (planned): one service with two front doors over the same
-  operations. Chat hosts connect to its MCP endpoint (tools, agents and interactive views
+- **API service** ([`services/api`](services/api/README.md), started): one
+  service with two front doors over the same operations. Chat hosts connect to its MCP endpoint (tools, agents and interactive views
   in the chat); the web app calls its HTTP endpoints. Ownership is enforced there, once.
   Show details come from public sources (Ticketmaster, setlist.fm), never from user
   edits.
@@ -168,6 +169,13 @@ in, `npm run auth-service:dev` starts it on http://localhost:7469.
 
 With the default local database, stop the auth service before `npm run db:migrate` or
 `npm run db:studio`: a PGlite folder can be open in one process at a time.
+
+### Running the API service
+
+`npm run api-service:dev` starts it on http://localhost:7470; it needs `API_URL` and
+the `AUTH_*` values in `.env` (see `.env.example`), and the auth service running to
+check tokens. It has no operations yet: `/mcp` answers 501 once signed in. See
+[`services/api/README.md`](services/api/README.md).
 
 ### Choosing a database
 

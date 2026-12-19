@@ -1,6 +1,6 @@
 /**
  * Resource indicators (RFC 8707): the URL of the service a token is for, such as the
- * future API/MCP server. Every token is bound to exactly one, so a token issued for
+ * API service. Every token is bound to exactly one, so a token issued for
  * one service can't be replayed against another.
  */
 
